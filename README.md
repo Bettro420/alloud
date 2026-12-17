@@ -64,6 +64,15 @@ written to the documented Windows behaviour but **have not been run on Windows b
 * **Not tested:** against a real HTTPS host (tests use a local HTTP server).
 
 
+## New in 0.4
+
+| Feature | Status |
+|---|---|
+| Desktop app (Electron): own window, tray icon, keeps running in the tray, bundled Node.js, NSIS installer built by GitHub Actions (`.github/workflows/desktop.yml`) | Packaged and run on Linux; Windows installer is built in CI, **not yet run on Windows** |
+| Alload accounts (Firebase Authentication, e-mail + password, 16+, e-mail confirmation, password reset, delete account) | Implemented; security rules tested against the official emulator in CI (`firebase/rules.test.mjs`); sign-up against the live project not tested from my sandbox |
+| Friends: add by username, accept/decline, remove, block, report | Implemented, rules tested |
+| Spark: global shortcut (desktop app) takes a screenshot, sends it to chosen friends; view-once inbox; expires after 24 h; Sparks = days in a row both friends sent one | Implemented; capture tested on Linux; images are stored in Firestore (no Cloud Storage, so no paid plan needed) |
+
 ## New in 0.3
 
 | Feature | Status |

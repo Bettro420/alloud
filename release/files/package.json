@@ -1,6 +1,6 @@
 {
   "name": "alload",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "private": true,
   "description": "Alload - Every game. One library. One place to manage it all.",
   "type": "module",
@@ -13,15 +13,73 @@
     "build": "npm run typecheck && npm run build:ui",
     "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/server/main.ts",
     "start:demo": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/server/main.ts --demo",
-    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts"
-  },
-  "dependencies": {
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts",
+    "desktop": "electron .",
+    "dist:win": "electron-builder --win nsis"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
+    "electron": "^39.8.10",
+    "electron-builder": "^26.0.0",
     "esbuild": "^0.28.0",
+    "firebase": "^12.19.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
     "typescript": "^6.0.0"
+  },
+  "main": "desktop/main.cjs",
+  "author": "Alload",
+  "build": {
+    "appId": "app.alload.desktop",
+    "productName": "Alload",
+    "asar": false,
+    "directories": {
+      "output": "dist-desktop"
+    },
+    "files": [
+      "package.json",
+      "desktop/**",
+      "src/core/**",
+      "src/server/**",
+      "dist/ui/**",
+      "assets/**",
+      "!**/*.map"
+    ],
+    "extraResources": [
+      {
+        "from": "build-node",
+        "to": "node"
+      }
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "assets/alload.ico",
+      "artifactName": "Alload-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Alload",
+      "installerIcon": "assets/alload.ico",
+      "uninstallerIcon": "assets/alload.ico"
+    },
+    "publish": [
+      {
+        "provider": "github",
+        "owner": "Bettro420",
+        "repo": "alloud",
+        "releaseType": "release"
+      }
+    ]
   }
 }

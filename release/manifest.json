@@ -1,11 +1,11 @@
 {
-  "version": "0.3.0",
-  "notes": "Tabs, Home dashboard, Live Streams (Twitch), Download Manager, playtime, Steam account filter",
+  "version": "0.4.0",
+  "notes": "Desktop app, Alload accounts, friends and Spark",
   "files": [
     {
       "path": "dist/ui/app.js",
-      "sha256": "22503208bb2cdd5d4bbba84e41f38c344f23656bab5cc3f0e6a06999114c8da7",
-      "size": 277334
+      "sha256": "d8c296fff48f83d6535d859493a296beea61ded72d783bf45a0cb4011011f649",
+      "size": 941971
     },
     {
       "path": "dist/ui/favicon.png",
@@ -34,13 +34,13 @@
     },
     {
       "path": "dist/ui/styles.css",
-      "sha256": "45d1af379d69c9061dec41911152e10bd138a5eb2b21ce36c991691d75c63b04",
-      "size": 22891
+      "sha256": "43e6fd329762763f048cf0a65ff7189187a645154669dcea345fc26f9ceb99bf",
+      "size": 24760
     },
     {
       "path": "package.json",
-      "sha256": "b167f91897b89d2636a46f2a22f676a8bcc162f206dc152ce95db8d8c7faba7d",
-      "size": 893
+      "sha256": "4335ecbf1616b56fbc3ba73e51aba90ca8e771ac14b421b02bba535f50846df7",
+      "size": 2213
     },
     {
       "path": "src/core/database/db.ts",
@@ -194,8 +194,8 @@
     },
     {
       "path": "src/server/server.ts",
-      "sha256": "32ecce7c160717b0d459af6438bd1e6554009691fb4a2ca2d20631fda0c0b62f",
-      "size": 18660
+      "sha256": "31047d50482a6dee53725afef675ce02ef50a2da12136c0982351e9d893d8b87",
+      "size": 18767
     },
     {
       "path": "src/server/window.ts",
@@ -203,5 +203,5 @@
       "size": 2804
     }
   ],
-  "signature": "cB9Cj7ivnvYz0OGSj3dUz6b/onNZiT7njr6Qv6Xm428pcNsIk/ErP7eU+3xrOdSGAy7mb1Gjkld1a/ztq742Bg=="
+  "signature": "ab7E+xas5GaSl8armApgS7EIAqIJLuiffpyzG+wwYo9xAcOjw5X6qkyhm41wsOESfHN2lJcxSNJ/M9qBsdv9Ag=="
 }

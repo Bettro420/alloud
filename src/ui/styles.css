@@ -274,3 +274,5 @@ h3.mini { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; col
 .snap-dot.new { background: var(--text); border-color: var(--text); }
 textarea.input { width: 100%; resize: vertical; font: inherit; }
 @media (max-width: 700px) { .spark-compose { grid-template-columns: 1fr; } }
+.form label.check { font-family: var(--font); }
+input[type=checkbox] { accent-color: var(--text); }
