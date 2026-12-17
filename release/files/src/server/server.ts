@@ -75,8 +75,9 @@ export function createAppServer(opts: ServerOptions): { server: Server; token: s
           favorite: q.get('favorite') === '1' ? true : undefined,
           collectionId: q.get('collection') ? int(q.get('collection')!, 'collection') : undefined,
           sort: (q.get('sort') as LibraryQuery['sort']) ?? undefined, dir: (q.get('dir') as LibraryQuery['dir']) ?? undefined,
+          hidden: q.get('hidden') === 'only' ? 'only' : undefined,
         };
-        return send(res, 200, app.library.listGames(query));
+        return send(res, 200, app.listGames(query));
       }
       if (p.length === 1 && m === 'POST') {
         const b = await readJson(req);
@@ -88,7 +89,10 @@ export function createAppServer(opts: ServerOptions): { server: Server; token: s
       }
       if (p.length === 2 && m === 'PATCH') {
         const b = await readJson(req);
-        try { app.library.updateUserData(id, { favorite: b.favorite, userRating: b.userRating, notes: b.notes, completion: b.completion }); }
+        try {
+          if (typeof b.hidden === 'boolean') app.library.setHidden(id, b.hidden);
+          app.library.updateUserData(id, { favorite: b.favorite, userRating: b.userRating, notes: b.notes, completion: b.completion });
+        }
         catch (e) { throw new HttpError(400, (e as Error).message); }
         return send(res, 200, app.library.getGame(id));
       }
@@ -135,6 +139,53 @@ export function createAppServer(opts: ServerOptions): { server: Server; token: s
       if (p[2] === 'games' && (m === 'PUT' || m === 'DELETE')) {
         app.library.setInCollection(cid, int(p[3], 'game id'), m === 'PUT'); return send(res, 200, { ok: true });
       }
+    }
+    if (p[0] === 'home' && m === 'GET') return send(res, 200, app.homeSummary());
+    if (p[0] === 'news' && m === 'GET') return send(res, 200, await app.news());
+    if (p[0] === 'tracking') {
+      if (m === 'PUT') { const b = await readJson(req); app.setTracking(b.enabled === true); }
+      return send(res, 200, { enabled: app.trackingEnabled(), error: app.tracker.lastError });
+    }
+    if (p[0] === 'streams') {
+      const bad = (e: unknown) => new HttpError(400, (e as Error).message);
+      if (p.length === 1 && m === 'GET') return send(res, 200, await app.streams(q.get('order') === 'least' ? 'least' : 'most', q.get('fresh') === '1'));
+      if (p[1] === 'star' && m === 'POST') { const b = await readJson(req); try { app.setStreamStar({ channelId: String(b.channelId ?? ''), login: String(b.login ?? ''), name: String(b.name ?? '') }, b.starred === true); } catch (e) { throw bad(e); } return send(res, 200, { ok: true }); }
+      if (p[1] === 'followed' && m === 'GET') { try { return send(res, 200, await app.twitch.followedChannels()); } catch (e) { throw bad(e); } }
+      if (p[1] === 'watch' && m === 'POST') { const b = await readJson(req); try { app.recordWatch(String(b.channel ?? ''), Number(b.seconds)); } catch (e) { throw bad(e); } return send(res, 200, { ok: true }); }
+    }
+    if (p[0] === 'twitch') {
+      const bad = (e: unknown) => new HttpError(400, (e as Error).message);
+      if (p.length === 1 && m === 'GET') return send(res, 200, { ...(await app.twitch.status()), clientId: app.twitchClientId(), tokenStorage: app.secrets.kind });
+      if (p[1] === 'client-id' && m === 'PUT') { const b = await readJson(req); try { app.setTwitchClientId(String(b.clientId ?? '')); } catch (e) { throw bad(e); } return send(res, 200, { ok: true }); }
+      if (p[1] === 'connect' && m === 'POST') { try { return send(res, 200, await app.twitch.startSignIn()); } catch (e) { throw bad(e); } }
+      if (p[1] === 'poll' && m === 'POST') { try { return send(res, 200, { state: await app.twitch.pollSignIn() }); } catch (e) { throw bad(e); } }
+      if (p[1] === 'disconnect' && m === 'POST') { await app.twitch.disconnect(); return send(res, 200, { ok: true }); }
+    }
+    if (p[0] === 'downloads') {
+      const bad = (e: unknown) => new HttpError(400, (e as Error).message);
+      if (p.length === 1 && m === 'GET') return send(res, 200, { dir: app.downloadDir(), items: app.downloads.list() });
+      if (p.length === 1 && m === 'POST') { const b = await readJson(req); try { return send(res, 201, { id: app.downloads.add(String(b.url ?? ''), b.fileName ? String(b.fileName) : undefined) }); } catch (e) { throw bad(e); } }
+      if (p[1] === 'dir' && m === 'PUT') { const b = await readJson(req); try { app.setDownloadDir(String(b.dir ?? '')); } catch (e) { throw bad(e); } return send(res, 200, { dir: app.downloadDir() }); }
+      if (p[1] === 'clear' && m === 'POST') return send(res, 200, { removed: app.downloads.clearFinished() });
+      const did = int(p[1], 'download id');
+      if (!app.downloads.get(did)) throw new HttpError(404, 'Download not found');
+      if (p.length === 3 && m === 'POST') {
+        if (p[2] === 'pause') app.downloads.pause(did);
+        else if (p[2] === 'resume') app.downloads.resume(did);
+        else if (p[2] === 'cancel') app.downloads.cancel(did);
+        else if (p[2] === 'reveal') return send(res, 200, await app.revealDownload(did));
+        else throw new HttpError(404, 'Not found');
+        return send(res, 200, app.downloads.get(did));
+      }
+      if (p.length === 2 && m === 'DELETE') {
+        const del = q.get('deleteFile') === '1';
+        if (del && q.get('confirm') !== '1') throw new HttpError(400, 'Deleting the file requires explicit confirmation (confirm=1).');
+        app.downloads.remove(did, del); return send(res, 200, { ok: true });
+      }
+    }
+    if (p[0] === 'steam-account') {
+      if (m === 'GET') return send(res, 200, app.steamAccountInfo());
+      if (m === 'PUT') { const b = await readJson(req); try { app.setSteamAccountMode(String(b.mode ?? '')); } catch (e) { throw new HttpError(400, (e as Error).message); } return send(res, 200, app.steamAccountInfo()); }
     }
     if (p[0] === 'platforms') {
       if (p.length === 1 && m === 'GET') return send(res, 200, app.listPlatforms());
@@ -201,7 +252,7 @@ export function createAppServer(opts: ServerOptions): { server: Server; token: s
       let body: Buffer | string = await readFile(full);
       if (rel === 'index.html') body = body.toString('utf8').replace('__ALLOAD_TOKEN__', token).replace('__ALLOAD_UI_ID__', app.uiId());
       res.writeHead(200, { 'content-type': MIME[extname(full)] ?? 'application/octet-stream', 'cache-control': 'no-store',
-        'content-security-policy': "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'" });
+        'content-security-policy': "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src https://player.twitch.tv; frame-ancestors 'none'" });
       res.end(body);
     } catch { throw new HttpError(404, 'Not found'); }
   }

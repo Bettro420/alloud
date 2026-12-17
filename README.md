@@ -63,6 +63,20 @@ written to the documented Windows behaviour but **have not been run on Windows b
   downgrade, bad URLs. The private key is NOT in this package; without it nobody (including a hijacked host) can push code.
 * **Not tested:** against a real HTTPS host (tests use a local HTTP server).
 
+
+## New in 0.3
+
+| Feature | Status |
+|---|---|
+| Only the signed-in Steam account's installs (appmanifest `LastOwner` + `loginusers.vdf`), selectable in Settings; "Not my game" hides any game | Implemented, tested with sample Steam files (not on a real Windows PC yet) |
+| Tabs: Home / Games / Live Streams / Download Manager / Spark | Implemented; Spark is a "coming soon" page |
+| Playtime measured by Alload (checks every 30 s whether a program inside a game's install folder runs) | Implemented, tested with simulated process lists; Windows uses `Get-CimInstance Win32_Process` (untested on Windows) |
+| News from Steam's official news API for starred / recently played / installed Steam games | Implemented, tested with mocked responses |
+| Live Streams: Twitch via official Helix API, Device Code sign-in (no password, no client secret), followed live channels sorted by viewers (most/least), starred streamers first, starred-offline list, watch time counted in the embedded player | Implemented, tested with a mocked Twitch; needs a Twitch Client ID (Public client) in the app; not tested against live Twitch |
+| Twitch tokens stored with Windows DPAPI (current user); elsewhere in a file readable only by you | Implemented; DPAPI path untested on Windows |
+| Download Manager: queue (3 at once), pause/resume with HTTP Range, restart when the server has no Range support, cancel, safe file names, never overwrites | Implemented, tested against a local server |
+| YouTube / Kick streams, browser extension for the download manager | Planned |
+
 ## Design
 
 Monochrome grey/white interface inspired by Cyberpunk 2077's angular HUD: cut corners, thin 1px lines, uppercase

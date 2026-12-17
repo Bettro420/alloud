@@ -1,6 +1,6 @@
 {
   "name": "alload",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "private": true,
   "description": "Alload - Every game. One library. One place to manage it all.",
   "type": "module",

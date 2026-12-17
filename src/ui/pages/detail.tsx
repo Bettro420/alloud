@@ -115,6 +115,7 @@ export function GameDetailPage({ id, back }: { id: number; back: () => void }) {
               {chosen?.updateStatus === 'update-available' && <button className="btn" disabled={demo} onClick={() => request('update')} title="Alload cannot start the update itself. This opens the launcher's downloads page.">Open {PLATFORM_SHORT[chosen.platform]} updates</button>}
               {chosen?.storeUrl && <a className="btn" href={chosen.storeUrl} target="_blank" rel="noreferrer noopener"><Icon n="external" size={15} />Open store page</a>}
               <button className={`btn ${game.favorite ? 'primary' : ''}`} onClick={() => patch({ favorite: !game.favorite })} aria-pressed={game.favorite}>{game.favorite ? '★ Starred' : '☆ Star'}</button>
+              <button className="btn" title="Hide this game from your library (for example a game from someone else's account)" onClick={async () => { await patch({ hidden: !game.hidden }); toast(game.hidden ? 'The game is shown again.' : 'Hidden. You can show it again in Settings → Hidden games.', 'ok'); }}>{game.hidden ? 'Show in library' : 'Not my game'}</button>
             </div>
             {needsLauncherNote && <p className="muted small" style={{ marginTop: 10 }}>Alload hands launch, install and update requests to the official launcher. It cannot confirm the game actually started or finished updating.</p>}
           </div>

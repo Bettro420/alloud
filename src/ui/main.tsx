@@ -6,12 +6,18 @@ import { HomePage } from './pages/home';
 import { LibraryPage } from './pages/library';
 import { GameDetailPage } from './pages/detail';
 import { UpdateBanner } from './updates';
+import { StreamsPage, WatchPage } from './pages/streams';
+import { DownloadManagerPage } from './pages/dm';
+import { SparkPage } from './pages/spark';
 import { DiscoverPage, DownloadsPage, PlatformsPage, ReviewsPage, SettingsPage, StoragePage } from './pages/misc';
 
+// Main tabs, then the pages that belong to Games, then Settings.
 const NAV: [string, string, string][] = [
-  ['/', 'Home', 'home'], ['/library', 'My Library', 'library'], ['/discover', 'Discover', 'discover'],
-  ['/downloads', 'Downloads & Updates', 'download'], ['/reviews', 'Reviews', 'star'], ['/storage', 'Storage', 'storage'],
-  ['/platforms', 'Connected Platforms', 'plug'], ['/settings', 'Settings', 'settings'],
+  ['/', 'Home', 'home'], ['/library', 'Games', 'games'], ['/streams', 'Live Streams', 'live'], ['/dm', 'Download Manager', 'download'], ['/spark', 'Spark', 'spark'],
+];
+const GAMES_NAV: [string, string, string][] = [
+  ['/discover', 'Discover', 'discover'], ['/downloads', 'Game updates', 'refresh'], ['/reviews', 'Reviews', 'star'],
+  ['/storage', 'Storage', 'storage'], ['/platforms', 'Connected platforms', 'plug'],
 ];
 
 function useRoute(): [string, (to: string) => void] {
@@ -43,6 +49,10 @@ function App() {
   let page;
   if (gameMatch) page = <GameDetailPage id={Number(gameMatch[1])} back={() => history.length > 1 ? history.back() : go('/library')} />;
   else if (route === '/library') page = <LibraryPage search={search} open={open} />;
+  else if (route === '/streams') page = <StreamsPage />;
+  else if (route.startsWith('/watch/')) page = <WatchPage login={route.slice(7)} />;
+  else if (route === '/dm') page = <DownloadManagerPage />;
+  else if (route === '/spark') page = <SparkPage />;
   else if (route === '/discover') page = <DiscoverPage open={open} />;
   else if (route === '/downloads') page = <DownloadsPage open={open} />;
   else if (route === '/reviews') page = <ReviewsPage open={open} />;
@@ -57,11 +67,19 @@ function App() {
         <div className="brand"><img className="logo-full" src="/logo-full.png" alt="Alload" /><img className="logo-mark" src="/logo-mark.png" alt="Alload" /><div className="brand-tag">All in one</div><div className="hazard" aria-hidden="true" /></div>
         <nav className="nav" aria-label="Main">
           {NAV.map(([path, label, icon]) => {
-            const active = path === '/' ? route === '/' : route === path || (path === '/library' && gameMatch !== null);
+            const active = path === '/' ? route === '/' : route === path || (path === '/library' && gameMatch !== null) || (path === '/streams' && route.startsWith('/watch/'));
             return <a key={path} href={`#${path}`} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>
-              <Icon n={icon} /><span className="label">{label}</span>
+              <Icon n={icon} /><span className="label">{label}</span></a>;
+          })}
+          <div className="nav-group" aria-hidden="true">Games</div>
+          {GAMES_NAV.map(([path, label, icon]) => {
+            const active = route === path;
+            return <a key={path} href={`#${path}`} className={`nav-sub${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
+              <Icon n={icon} size={16} /><span className="label">{label}</span>
               {path === '/downloads' && badge > 0 && <span className="badge" aria-label={`${badge} updates`}>{badge}</span>}</a>;
           })}
+          <div className="nav-group" aria-hidden="true" />
+          <a href="#/settings" className={route === '/settings' ? 'active' : ''} aria-current={route === '/settings' ? 'page' : undefined}><Icon n="settings" /><span className="label">Settings</span></a>
         </nav>
         <div className="sidebar-foot">{meta.data?.demo && <div className="demo-pill" style={{ marginBottom: 8 }}>DEMO MODE</div>}<div>Alload {meta.data?.version ?? ''}</div></div>
       </aside>

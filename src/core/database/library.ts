@@ -24,6 +24,7 @@ export interface NewOwnershipInput {
   platform: PlatformId; externalId?: string | null; storeUrl?: string | null;
   installed?: boolean; installPath?: string | null; installSizeBytes?: number | null;
   executable?: string | null; updateStatus?: GameOwnership['updateStatus'];
+  ownerAccount?: string | null;
 }
 
 export class Library {
@@ -60,8 +61,8 @@ export class Library {
 
   upsertOwnership(gameId: number, o: NewOwnershipInput, origin: DataOrigin): void {
     this.db.prepare(`INSERT INTO ownerships
-      (game_id, platform, external_id, store_url, installed, install_path, install_size_bytes, path_status, executable, update_status, update_checked_at, origin)
-      VALUES (?,?,?,?,?,?,?,?,?,?,?,?)
+      (game_id, platform, external_id, store_url, installed, install_path, install_size_bytes, path_status, executable, update_status, update_checked_at, origin, owner_account)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)
       ON CONFLICT(game_id, platform) DO UPDATE SET
         external_id = COALESCE(excluded.external_id, external_id),
         store_url = COALESCE(excluded.store_url, store_url),
@@ -71,10 +72,11 @@ export class Library {
         path_status = excluded.path_status,
         executable = COALESCE(excluded.executable, executable),
         update_status = excluded.update_status,
-        update_checked_at = excluded.update_checked_at`)
+        update_checked_at = excluded.update_checked_at,
+        owner_account = COALESCE(excluded.owner_account, owner_account)`)
       .run(gameId, o.platform, o.externalId ?? null, o.storeUrl ?? null, o.installed ? 1 : 0,
         o.installPath ?? null, o.installSizeBytes ?? null, o.installed ? 'unknown' : 'unknown',
-        o.executable ?? null, o.updateStatus ?? 'unknown', o.updateStatus ? now() : null, origin);
+        o.executable ?? null, o.updateStatus ?? 'unknown', o.updateStatus ? now() : null, origin, o.ownerAccount ?? null);
   }
 
   addManualGame(input: NewGameInput & { executable?: string | null; installPath?: string | null; platform?: PlatformId }): number {
@@ -98,7 +100,7 @@ export class Library {
         this.upsertOwnership(id, {
           platform: d.platform, externalId: d.externalId, storeUrl: d.storeUrl ?? null,
           installed: !!d.installPath, installPath: d.installPath, installSizeBytes: d.installSizeBytes ?? null,
-          executable: d.executable ?? null, updateStatus: d.updateStatus,
+          executable: d.executable ?? null, updateStatus: d.updateStatus, ownerAccount: d.ownerAccount ?? null,
         }, 'detected');
         created ? added++ : updated++;
       }
@@ -144,12 +146,12 @@ export class Library {
       id, title: r.title, normalizedTitle: r.normalized_title, developer: r.developer, publisher: r.publisher,
       releaseDate: r.release_date, genres: JSON.parse(r.genres), description: r.description,
       coverUrl: r.cover_url, backgroundUrl: r.background_url, officialUrl: r.official_url,
-      favorite: !!r.favorite, userRating: r.user_rating, notes: r.notes, completion: r.completion,
+      favorite: !!r.favorite, hidden: !!r.hidden, userRating: r.user_rating, notes: r.notes, completion: r.completion,
       playtimeSeconds: pt.s, lastPlayedAt: pt.last, addedAt: r.added_at, origin: r.origin,
       ownerships: own.map((o): GameOwnership => ({
         id: o.id, gameId: o.game_id, platform: o.platform, externalId: o.external_id, storeUrl: o.store_url,
         installed: !!o.installed, installPath: o.install_path, installSizeBytes: o.install_size_bytes,
-        pathStatus: o.path_status, updateStatus: o.update_status, updateCheckedAt: o.update_checked_at, origin: o.origin,
+        pathStatus: o.path_status, updateStatus: o.update_status, updateCheckedAt: o.update_checked_at, ownerAccount: o.owner_account ?? null, origin: o.origin,
       })),
       collections: cols.map(c => c.collection_id),
       reviews: rev.map((v): ReviewScore => ({
@@ -167,6 +169,13 @@ export class Library {
   listGames(q: LibraryQuery = {}): Game[] {
     const rows = this.db.prepare('SELECT * FROM games').all();
     let games = rows.map(r => this.rowToGame(r));
+    const hid = q.hidden ?? 'exclude';
+    if (hid !== 'include') games = games.filter(g => g.hidden === (hid === 'only'));
+    if (q.steamAccount) {
+      // A game is left out only when EVERY ownership is a Steam install that belongs to another account.
+      const acc = q.steamAccount;
+      games = games.filter(g => !g.ownerships.length || g.ownerships.some(o => o.platform !== 'steam' || !o.ownerAccount || o.ownerAccount === acc));
+    }
     if (q.search?.trim()) {
       const s = normalizeTitle(q.search);
       games = games.filter(g => g.normalizedTitle.includes(s) || g.title.toLowerCase().includes(q.search!.trim().toLowerCase()));
@@ -194,6 +203,10 @@ export class Library {
     // Starred games always come first; the chosen sort order applies inside each group (Array.sort is stable).
     games.sort((a, b) => Number(b.favorite) - Number(a.favorite));
     return games;
+  }
+
+  setHidden(id: number, hidden: boolean): void {
+    if (this.db.prepare('UPDATE games SET hidden = ? WHERE id = ?').run(hidden ? 1 : 0, id).changes === 0) throw new Error('Game not found');
   }
 
   updateUserData(id: number, patch: { favorite?: boolean; userRating?: number | null; notes?: string | null; completion?: Game['completion'] }): void {

@@ -142,4 +142,41 @@ CREATE TABLE settings (
     name: 'remove-streamers',
     sql: `DROP TABLE IF EXISTS streamers;`,
   },
+  {
+    version: 3,
+    name: 'accounts-hidden-streams-downloads',
+    sql: `
+ALTER TABLE ownerships ADD COLUMN owner_account TEXT;
+ALTER TABLE games ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0 CHECK (hidden IN (0,1));
+CREATE TABLE stream_favorites (
+  id INTEGER PRIMARY KEY,
+  platform TEXT NOT NULL CHECK (platform IN ('twitch')),
+  channel_id TEXT NOT NULL,
+  login TEXT NOT NULL,
+  display_name TEXT NOT NULL,
+  added_at TEXT NOT NULL,
+  UNIQUE (platform, channel_id)
+);
+CREATE TABLE stream_watch (
+  id INTEGER PRIMARY KEY,
+  platform TEXT NOT NULL,
+  channel TEXT NOT NULL,
+  started_at TEXT NOT NULL,
+  seconds INTEGER NOT NULL CHECK (seconds >= 0)
+);
+CREATE TABLE downloads (
+  id INTEGER PRIMARY KEY,
+  url TEXT NOT NULL,
+  file_name TEXT NOT NULL,
+  dir TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('queued','downloading','paused','completed','failed','canceled')),
+  total_bytes INTEGER,
+  received_bytes INTEGER NOT NULL DEFAULT 0,
+  resumable INTEGER NOT NULL DEFAULT 0,
+  error TEXT,
+  created_at TEXT NOT NULL,
+  finished_at TEXT
+);
+`,
+  },
 ];

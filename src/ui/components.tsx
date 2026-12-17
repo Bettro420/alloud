@@ -14,7 +14,9 @@ const P: Record<string, string> = {
   search: 'M11 4a7 7 0 100 14 7 7 0 000-14zM21 21l-4.3-4.3',
   play: 'M7 4l13 8-13 8z', grid: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', list: 'M4 6h16M4 12h16M4 18h16',
   plus: 'M12 5v14M5 12h14', folder: 'M3 7a2 2 0 012-2h4l2 2h8a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2z',
-  check: 'M5 12l5 5 9-10', x: 'M6 6l12 12M18 6L6 18', refresh: 'M20 12a8 8 0 10-2.3 5.7M20 5v6h-6', external: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5',
+  check: 'M5 12l5 5 9-10', games: 'M6 9h12a3 3 0 013 3v3a3 3 0 01-5.2 2L14 15h-4l-1.8 2A3 3 0 013 15v-3a3 3 0 013-3zM8 11v3M6.5 12.5h3M15.5 12h.01M17.5 13.5h.01',
+  live: 'M4 8a2 2 0 012-2h12a2 2 0 012 2v8a2 2 0 01-2 2H6a2 2 0 01-2-2zM10 9.5l4.5 2.5-4.5 2.5z', spark: 'M13 2L5 13h6l-1 9 8-11h-6z',
+  pause: 'M8 5v14M16 5v14', eye: 'M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12zM12 15a3 3 0 100-6 3 3 0 000 6z', eyeoff: 'M3 3l18 18M10.6 10.6a2 2 0 002.8 2.8M9.9 5.2A10 10 0 0112 5c6.5 0 10 7 10 7a17 17 0 01-3.2 4.2M6.6 6.6A17 17 0 002 12s3.5 7 10 7a10 10 0 005.4-1.6', x: 'M6 6l12 12M18 6L6 18', refresh: 'M20 12a8 8 0 10-2.3 5.7M20 5v6h-6', external: 'M14 4h6v6M20 4l-9 9M18 14v5H5V6h5',
 };
 export const Icon = ({ n, size = 18 }: { n: string; size?: number }) => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={P[n] ?? ''} /></svg>

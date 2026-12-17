@@ -1,11 +1,11 @@
 {
-  "version": "0.2.1",
-  "notes": "Default update channel on GitHub",
+  "version": "0.3.0",
+  "notes": "Tabs, Home dashboard, Live Streams (Twitch), Download Manager, playtime, Steam account filter",
   "files": [
     {
       "path": "dist/ui/app.js",
-      "sha256": "c2b8ca510c4c92918cbb2c2dcdf7f60333df997c6346935446ce5d5be9fe90e0",
-      "size": 255643
+      "sha256": "22503208bb2cdd5d4bbba84e41f38c344f23656bab5cc3f0e6a06999114c8da7",
+      "size": 277334
     },
     {
       "path": "dist/ui/favicon.png",
@@ -34,12 +34,12 @@
     },
     {
       "path": "dist/ui/styles.css",
-      "sha256": "5e10391898191d15c6b768ee1268d466794cdec9eae4b6d3b12b6079886bc6da",
-      "size": 17941
+      "sha256": "45d1af379d69c9061dec41911152e10bd138a5eb2b21ce36c991691d75c63b04",
+      "size": 22891
     },
     {
       "path": "package.json",
-      "sha256": "1eb9bd0ac255afeffa0c119c29b89e6b536bb2afa1df2d4612296ca30404549d",
+      "sha256": "b167f91897b89d2636a46f2a22f676a8bcc162f206dc152ce95db8d8c7faba7d",
       "size": 893
     },
     {
@@ -49,13 +49,18 @@
     },
     {
       "path": "src/core/database/library.ts",
-      "sha256": "e76978c6254e9099d819248042893d2c79c18fba538492718f75e95d7d842443",
-      "size": 17985
+      "sha256": "f494b7b5dfff5904e3809b0fb13675be98918faf140a4b625c5fe3edd5177900",
+      "size": 18870
     },
     {
       "path": "src/core/database/migrations.ts",
-      "sha256": "7a4b74cf71a49b1fa7d281926df0b1a7c91397a924a36f4b3811d672832c19ca",
-      "size": 4999
+      "sha256": "822a0ad6188ae1aea043e1406afc8d48b68caca938fc5cb287a3449878877a36",
+      "size": 6068
+    },
+    {
+      "path": "src/core/downloads/manager.ts",
+      "sha256": "e49d3813f5e6d3795b602897b8d90b74f2603ea478893343385c86d3b6da659e",
+      "size": 11531
     },
     {
       "path": "src/core/integrations/adapter.ts",
@@ -89,8 +94,8 @@
     },
     {
       "path": "src/core/integrations/steam.ts",
-      "sha256": "c356463d5ce3c8301e34e3e6432d24533519a78b77bb3dbc2ecca53afc1822d2",
-      "size": 6293
+      "sha256": "f0a684ea2964b86f791a74882a9706d113e5a40318fed6cd358ee4762465daad",
+      "size": 7457
     },
     {
       "path": "src/core/integrations/vdf.ts",
@@ -109,8 +114,8 @@
     },
     {
       "path": "src/core/services/app.ts",
-      "sha256": "629612c8edaf7559e8918744dd9fafb1aa26b36acdb9a424444252a9016a0ba1",
-      "size": 33740
+      "sha256": "52d3917538fd7f3312b89846c58c2bb70fe7e6efc69ccb5189745cb2ea91656c",
+      "size": 43301
     },
     {
       "path": "src/core/services/appinfo.ts",
@@ -133,9 +138,24 @@
       "size": 1065
     },
     {
+      "path": "src/core/services/news.ts",
+      "sha256": "96be02d644f6f38fb869def36a3f6fe326c39b8f4249e93276426b4f515b0799",
+      "size": 2446
+    },
+    {
+      "path": "src/core/services/playtracker.ts",
+      "sha256": "15b9abac5157b838a145e8381e40f12cdd0db4ee1f66f74d2b6f78ffdac99e17",
+      "size": 5218
+    },
+    {
       "path": "src/core/services/release.ts",
       "sha256": "dfbb015ad2e678037539304f1284198a6380b8d5aca9ed7f4083d5466140867d",
       "size": 3188
+    },
+    {
+      "path": "src/core/services/secrets.ts",
+      "sha256": "713c2abc0cec05e92f4246184319a390210f26b0d3694a40cd63517bee2e4e7b",
+      "size": 2454
     },
     {
       "path": "src/core/services/steamcache.ts",
@@ -153,9 +173,14 @@
       "size": 6234
     },
     {
+      "path": "src/core/streams/twitch.ts",
+      "sha256": "e87ec91a516e29495806f0851faca466cd3bd1f629cb98200d99692943938bf0",
+      "size": 9511
+    },
+    {
       "path": "src/core/types.ts",
-      "sha256": "ad88b418646ffa391b92bf7e170c141e08ce6d036013fc515aaa7087e04b4c92",
-      "size": 4124
+      "sha256": "fbc0b7de69a6c881a0bebeea98337422107e7bfbdcbc7513be9af3f5db251a25",
+      "size": 4661
     },
     {
       "path": "src/server/main.ts",
@@ -164,13 +189,13 @@
     },
     {
       "path": "src/server/serve.ts",
-      "sha256": "9df94be9af6018de683a1c456004c50f7efce867bb5ce9c182c06c4167f9437b",
-      "size": 2481
+      "sha256": "7c9905f4a1cc4945eb6c12ac51c71230b96e31b915b5409ff771ae464ce8fb1a",
+      "size": 2572
     },
     {
       "path": "src/server/server.ts",
-      "sha256": "59a0fb6f7d0e4e17b1a20379041da5ba14a2d8bb4420692d2bef702333a1af10",
-      "size": 14284
+      "sha256": "32ecce7c160717b0d459af6438bd1e6554009691fb4a2ca2d20631fda0c0b62f",
+      "size": 18660
     },
     {
       "path": "src/server/window.ts",
@@ -178,5 +203,5 @@
       "size": 2804
     }
   ],
-  "signature": "8WEIUxp4AAdek8DvONaY6O30Grn31KmMdw/3Sw8rQc/Q6lX6bcoPBqJrFUdJ4MGnhCJRqwEbRUenYU/BUgkwAg=="
+  "signature": "cB9Cj7ivnvYz0OGSj3dUz6b/onNZiT7njr6Qv6Xm428pcNsIk/ErP7eU+3xrOdSGAy7mb1Gjkld1a/ztq742Bg=="
 }

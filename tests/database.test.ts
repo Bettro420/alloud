@@ -12,8 +12,8 @@ const mem = () => openDatabase(':memory:');
 
 test('migrations are idempotent and platforms are seeded', () => {
   const db = mem();
-  assert.equal(migrate(db), 2);
-  assert.equal(migrate(db), 2);
+  assert.equal(migrate(db), 3);
+  assert.equal(migrate(db), 3);
   const n = (db.prepare('SELECT COUNT(*) n FROM platforms').get() as { n: number }).n;
   assert.equal(n, 11);
 });

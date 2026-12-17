@@ -48,6 +48,8 @@ export interface GameOwnership {
   pathStatus: 'ok' | 'missing' | 'unknown';
   updateStatus: 'up-to-date' | 'update-available' | 'unknown';
   updateCheckedAt: string | null;
+  /** Steam: SteamID64 of the account that owns this install (appmanifest LastOwner). Null when unknown. */
+  ownerAccount: string | null;
   origin: DataOrigin;
 }
 
@@ -64,6 +66,8 @@ export interface Game {
   backgroundUrl: string | null;
   officialUrl: string | null;
   favorite: boolean;
+  /** Hidden by the user ("not my game"). Hidden games are left out of lists but kept, so the choice survives rescans. */
+  hidden: boolean;
   userRating: number | null; // 0-10
   notes: string | null;
   completion: 'not-started' | 'playing' | 'completed' | 'dropped' | null;
@@ -125,6 +129,7 @@ export interface DetectedGame {
   executable?: string | null;
   updateStatus?: 'up-to-date' | 'update-available' | 'unknown';
   storeUrl?: string | null;
+  ownerAccount?: string | null;
 }
 
 export interface LibraryQuery {
@@ -136,4 +141,8 @@ export interface LibraryQuery {
   collectionId?: number;
   sort?: 'name' | 'last-played' | 'playtime' | 'added' | 'rating' | 'release';
   dir?: 'asc' | 'desc';
+  /** Hide Steam installs owned by another Steam account than this SteamID64 (null = show all). */
+  steamAccount?: string | null;
+  /** 'exclude' (default), 'include' or 'only'. */
+  hidden?: 'exclude' | 'include' | 'only';
 }

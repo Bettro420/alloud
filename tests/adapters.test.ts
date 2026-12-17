@@ -9,7 +9,7 @@ import { epicAdapter } from '../src/core/integrations/epic.ts';
 import type { GameOwnership } from '../src/core/types.ts';
 
 const own = (p: Partial<GameOwnership>): GameOwnership => ({
-  id: 1, gameId: 1, platform: 'steam', externalId: null, storeUrl: null, installed: true, installPath: null,
+  id: 1, gameId: 1, platform: 'steam', externalId: null, storeUrl: null, installed: true, installPath: null, ownerAccount: null,
   installSizeBytes: null, pathStatus: 'unknown', updateStatus: 'unknown', updateCheckedAt: null, origin: 'detected', ...p,
 });
 

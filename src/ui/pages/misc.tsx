@@ -54,7 +54,7 @@ export function DownloadsPage({ open }: { open: (id: number) => void }) {
 
   return (
     <div className="page">
-      <h1>Downloads &amp; Updates</h1>
+      <h1>Game updates</h1>
       <p className="sub">One place to see which games need updates and jump to the launcher that installs them. Launchers do the downloading.</p>
       <div className="notice">Alload cannot see download progress or speed inside other launchers, and will never report an update as finished unless <i>you</i> confirm it. Requests show as <b>requested</b> until then.</div>
       {storage.data && <div className="stats"><div className="stat"><span className="muted">Free disk space (Alload data drive)</span><b>{fmtBytes(storage.data.freeBytes)}</b>{storage.data.lowSpace && <span className="chip tag-bad">Low space</span>}</div></div>}
@@ -193,6 +193,52 @@ export function PlatformsPage() {
 }
 
 /* ---------------- Settings ---------------- */
+
+function SteamAccountPanel({ onChanged }: { onChanged: () => void }) {
+  const toast = useToast();
+  const info = useAsync<any>(() => api('/steam-account'), []);
+  const set = async (mode: string) => { try { await api('/steam-account', { method: 'PUT', json: { mode } }); info.reload(); onChanged(); toast('Saved.', 'ok'); } catch (e: any) { toast(e.message, 'err'); } };
+  const d = info.data;
+  return (
+    <div className="section panel"><h2>Steam account</h2>
+      <p className="muted">Steam keeps one list of installed games for the whole PC. Alload shows only the games of the chosen account, so games installed by someone else on another Steam account stay out of your library. Games owned on other stores too are always shown.</p>
+      {!d ? <p className="muted">Loading…</p> : <div className="toolbar">
+        <select aria-label="Steam account" value={d.mode} onChange={e => set(e.target.value)}>
+          <option value="auto">Signed-in account{d.accounts.find((a: any) => a.mostRecent) ? ` (${d.accounts.find((a: any) => a.mostRecent).name})` : ''}</option>
+          {d.accounts.map((a: any) => <option key={a.id} value={a.id}>Always {a.name}</option>)}
+          <option value="all">All accounts on this PC</option>
+        </select>
+        {d.accounts.length === 0 && <span className="muted small">No Steam accounts found on this PC.</span>}
+      </div>}
+      <p className="muted small">Steam stores the owner of each install from the next scan on: run “Scan installed games” for Steam once after changing this.</p>
+    </div>
+  );
+}
+
+function HiddenGamesPanel({ onChanged }: { onChanged: () => void }) {
+  const list = useAsync<any[]>(() => api('/games?hidden=only'), []);
+  const unhide = async (id: number) => { await api(`/games/${id}`, { method: 'PATCH', json: { hidden: false } }); list.reload(); onChanged(); };
+  return (
+    <div className="section panel"><h2>Hidden games</h2>
+      <p className="muted">Games you hid with “Not my game” on a game's page. They stay hidden after rescans.</p>
+      {!list.data ? <p className="muted">Loading…</p> : list.data.length === 0 ? <p className="muted small">No hidden games.</p>
+        : list.data.map(g => <div key={g.id} className="row" style={{ gridTemplateColumns: '1fr auto', marginBottom: 6 }}><span>{g.title}</span><button className="btn sm" onClick={() => unhide(g.id)}>Show again</button></div>)}
+    </div>
+  );
+}
+
+function TrackingPanel() {
+  const t = useAsync<any>(() => api('/tracking'), []);
+  const set = async (enabled: boolean) => { await api('/tracking', { method: 'PUT', json: { enabled } }); t.reload(); };
+  return (
+    <div className="section panel"><h2>Playtime</h2>
+      <p className="muted">Alload measures how long you play by checking every 30 seconds whether a program from a game's install folder is running. Only matches with your games are kept; nothing about other programs is stored or sent.</p>
+      {t.data && <label className="check"><input type="checkbox" checked={t.data.enabled} onChange={e => set(e.target.checked)} /> Measure playtime</label>}
+      {t.data?.error && <p className="muted small">Last check failed: {t.data.error}</p>}
+    </div>
+  );
+}
+
 export function SettingsPage({ onChanged }: { onChanged: () => void }) {
   const toast = useToast();
   const meta = useAsync<any>(() => api('/meta'), []);
@@ -223,6 +269,9 @@ export function SettingsPage({ onChanged }: { onChanged: () => void }) {
       <div className="section panel"><h2>Demo mode</h2>
         <p className="muted">Loads fictional games with fabricated scores so you can explore the interface. Every demo item is labelled and can't be launched or installed.</p>
         {demo ? <button className="btn" onClick={() => setConfirmDemo(true)}>Remove demo data</button> : <button className="btn primary" onClick={() => toggleDemo(true)}>Load demo data</button>}</div>
+      <SteamAccountPanel onChanged={onChanged} />
+      <HiddenGamesPanel onChanged={onChanged} />
+      <TrackingPanel />
       <div className="section panel"><h2>Collections</h2>
         <div className="toolbar"><input className="input" placeholder="New collection name" value={newCol} onChange={e => setNewCol(e.target.value)} onKeyDown={e => e.key === 'Enter' && newCol.trim() && addCol()} /><button className="btn" disabled={!newCol.trim()} onClick={addCol}>Create</button></div>
         {meta.data?.collections.map((c: any) => <div key={c.id} className="row" style={{ gridTemplateColumns: '1fr auto', marginBottom: 6 }}><span>{c.name} <span className="muted small">({c.gameCount})</span></span>

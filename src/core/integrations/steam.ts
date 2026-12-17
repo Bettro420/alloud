@@ -6,6 +6,30 @@ import type { Capabilities, DetectedGame, GameOwnership } from '../types.ts';
 import { asObject, asString, parseVdf } from './vdf.ts';
 
 const APPID = /^\d{1,10}$/;
+const STEAMID = /^\d{17}$/;
+
+export interface SteamAccount { id: string; name: string; mostRecent: boolean }
+
+/**
+ * Steam accounts that have signed in on this PC, from Steam's own config/loginusers.vdf (read-only).
+ * mostRecent marks the account Steam signed in with last, i.e. normally the one in use now.
+ */
+export function steamAccounts(o: AdapterOptions = {}): SteamAccount[] {
+  const out = new Map<string, SteamAccount>();
+  for (const root of steamRoots(o)) {
+    const f = join(root, 'config', 'loginusers.vdf');
+    if (!existsSync(f)) continue;
+    try {
+      const users = asObject(parseVdf(readFileSync(f, 'utf8'))['users']);
+      for (const [id, v] of Object.entries(users ?? {})) {
+        if (!STEAMID.test(id)) continue;
+        const u = asObject(v);
+        out.set(id, { id, name: (asString(u?.['PersonaName']) ?? asString(u?.['AccountName']) ?? id).slice(0, 64), mostRecent: asString(u?.['MostRecent']) === '1' });
+      }
+    } catch { /* unreadable: ignore */ }
+  }
+  return [...out.values()];
+}
 
 const capabilities: Capabilities = {
   level: 'official-client',
@@ -91,12 +115,14 @@ export const steamAdapter: PlatformAdapter = {
           const flags = Number(asString(st?.['StateFlags']) ?? 0);
           const size = Number(asString(st?.['SizeOnDisk']) ?? NaN);
           const updateRequired = (flags & 2) !== 0; // StateFlags bit "UpdateRequired"
+          const owner = asString(st?.['LastOwner']);
           out.push({
             platform: 'steam', externalId: appid, title: name,
             installPath: safeDir ? join(dir, 'common', safeDir) : null,
             installSizeBytes: Number.isFinite(size) ? size : null,
             updateStatus: updateRequired ? 'update-available' : 'unknown',
             storeUrl: `https://store.steampowered.com/app/${appid}`,
+            ownerAccount: owner && STEAMID.test(owner) && owner !== '0' ? owner : null,
           });
         } catch { /* skip malformed manifest, keep scanning */ }
       }

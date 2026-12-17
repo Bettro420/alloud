@@ -10,6 +10,7 @@ import { fetchSteamReviews, type Fetch } from '../reviews/steam.ts';
 import { fetchOwnedGames } from '../integrations/steam-web.ts';
 import { steamArt, loadEpicCatalog } from './artwork.ts';
 import { catalogFile } from '../integrations/epic.ts';
+import { steamAccounts, type SteamAccount } from '../integrations/steam.ts';
 import { normalizeTitle } from '../database/library.ts';
 /** Official update channel: signed releases in the public GitHub repository. */
 export const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/Bettro420/alloud/main/release';
@@ -17,6 +18,12 @@ import { APP_ROOT, FingerprintCache, readVersion } from './appinfo.ts';
 import { applyUpdate, checkForUpdate, defaultGet, fetchManifest, isNewer, validateUpdateUrl, type HttpGet } from './updater.ts';
 import { UPDATE_PUBLIC_KEY_PEM } from './update-key.ts';
 import { log } from './log.ts';
+import { PlayTracker, type ProcessLister } from './playtracker.ts';
+import { steamNews, type NewsItem } from './news.ts';
+import { fileSecretStore, memorySecretStore, type SecretStore } from './secrets.ts';
+import { TwitchClient, sortStreams, type Channel, type LiveStream } from '../streams/twitch.ts';
+import { DownloadManager, defaultDownloadDir, type StreamFetch } from '../downloads/manager.ts';
+import type { LibraryQuery } from '../types.ts';
 import type { Game, Job, JobKind, LaunchResult, PlatformId, PlatformInfo } from '../types.ts';
 
 const now = () => new Date().toISOString();
@@ -25,6 +32,7 @@ export interface AppOptions {
   adapterOptions?: AdapterOptions; runner?: Runner; fetch?: Fetch; env?: Record<string, string | undefined>;
   /** Update support. root = folder holding package.json/src/dist; dataDir = where staging/backups live. */
   root?: string; dataDir?: string; httpGet?: HttpGet; updatePublicKeyPem?: string;
+  processLister?: ProcessLister; secrets?: SecretStore; downloadFetch?: StreamFetch;
 }
 
 export interface UpdateState {
@@ -48,7 +56,15 @@ export class AppService {
     this.library = new Library(db);
     this.fp = new FingerprintCache(opts.root ?? APP_ROOT);
     this.loadedServerId = this.fp.get('server', true);
+    this.tracker = new PlayTracker(db, opts.processLister);
+    this.secrets = opts.secrets ?? (opts.dataDir ? fileSecretStore(join(opts.dataDir, 'secrets')) : memorySecretStore());
+    this.twitch = new TwitchClient(this.fetchFn, this.secrets, () => this.twitchClientId());
+    this.downloads = new DownloadManager(db, () => this.downloadDir(), opts.downloadFetch);
   }
+  readonly tracker: PlayTracker;
+  readonly secrets: SecretStore;
+  readonly twitch: TwitchClient;
+  readonly downloads: DownloadManager;
 
   private get runner() { return this.opts.runner ?? nodeRunner; }
 
@@ -59,6 +75,121 @@ export class AppService {
   }
   setSetting(key: string, value: string): void {
     this.db.prepare('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+  }
+
+  // ---------- Which games are shown ----------
+  /**
+   * Steam account filter. Setting 'steam_account': 'auto' (default: the account Steam signed in with last),
+   * 'all', or a SteamID64. Returns the SteamID64 to filter by, or null to show every account's installs.
+   */
+  steamAccountFilter(): string | null {
+    const mode = this.getSetting('steam_account') ?? 'auto';
+    if (mode === 'all') return null;
+    if (/^\d{17}$/.test(mode)) return mode;
+    return steamAccounts(this.opts.adapterOptions).find(a => a.mostRecent)?.id ?? null;
+  }
+  steamAccountInfo(): { mode: string; accounts: SteamAccount[]; effective: string | null } {
+    return { mode: this.getSetting('steam_account') ?? 'auto', accounts: steamAccounts(this.opts.adapterOptions), effective: this.steamAccountFilter() };
+  }
+  setSteamAccountMode(mode: string): void {
+    if (mode !== 'auto' && mode !== 'all' && !/^\d{17}$/.test(mode)) throw new Error('Choose "auto", "all" or a Steam account.');
+    this.setSetting('steam_account', mode);
+  }
+  /** The library as the user should see it: hidden games and other Steam accounts' installs left out. */
+  listGames(q: LibraryQuery = {}): Game[] {
+    return this.library.listGames({ steamAccount: this.steamAccountFilter(), ...q });
+  }
+
+  // ---------- Live streams (Twitch) ----------
+  twitchClientId(): string | null {
+    const v = this.getSetting('twitch_client_id') ?? this.env['ALLOAD_TWITCH_CLIENT_ID'] ?? null;
+    return v && /^[a-z0-9]{10,64}$/i.test(v) ? v : null;
+  }
+  setTwitchClientId(v: string): void {
+    const t = v.trim();
+    if (t && !/^[a-z0-9]{10,64}$/i.test(t)) throw new Error('That does not look like a Twitch Client ID (letters and digits only).');
+    if (t) this.setSetting('twitch_client_id', t); else this.db.prepare("DELETE FROM settings WHERE key = 'twitch_client_id'").run();
+  }
+  private liveCache: { at: number; list: Omit<LiveStream, 'starred'>[] } | null = null;
+  async streams(order: 'most' | 'least' = 'most', fresh = false): Promise<{ connected: boolean; configured: boolean; login: string | null; live: LiveStream[]; starredOffline: Channel[]; error: string | null; fetchedAt: string | null }> {
+    const st = await this.twitch.status();
+    const favs = this.db.prepare("SELECT channel_id AS channelId, login, display_name AS name FROM stream_favorites WHERE platform = 'twitch' ORDER BY display_name COLLATE NOCASE").all() as unknown as Channel[];
+    if (!st.connected) return { connected: false, configured: st.configured, login: null, live: [], starredOffline: favs, error: null, fetchedAt: null };
+    let error: string | null = null;
+    if (fresh || !this.liveCache || Date.now() - this.liveCache.at > 60_000) {
+      try { this.liveCache = { at: Date.now(), list: await this.twitch.followedLive() }; }
+      catch (e) { error = (e as Error).message; }
+    }
+    const starred = new Set(favs.map(f => f.channelId));
+    const live = sortStreams((this.liveCache?.list ?? []).map(s => ({ ...s, starred: starred.has(s.channelId) })), order);
+    const liveIds = new Set(live.map(s => s.channelId));
+    return { connected: true, configured: st.configured, login: st.login, live, starredOffline: favs.filter(f => !liveIds.has(f.channelId)), error,
+      fetchedAt: this.liveCache ? new Date(this.liveCache.at).toISOString() : null };
+  }
+  setStreamStar(c: { channelId: string; login: string; name: string }, starred: boolean): void {
+    if (!/^\d{1,20}$/.test(c.channelId) || !/^[a-z0-9_]{1,25}$/.test(c.login)) throw new Error('Unknown channel.');
+    if (starred) this.db.prepare("INSERT INTO stream_favorites(platform, channel_id, login, display_name, added_at) VALUES ('twitch',?,?,?,?) ON CONFLICT(platform, channel_id) DO UPDATE SET login = excluded.login, display_name = excluded.display_name")
+      .run(c.channelId, c.login, String(c.name || c.login).slice(0, 60), now());
+    else this.db.prepare("DELETE FROM stream_favorites WHERE platform = 'twitch' AND channel_id = ?").run(c.channelId);
+  }
+  /** Time spent watching in Alload's own player. The page reports small slices while it is visible. */
+  recordWatch(channel: string, seconds: number): void {
+    if (!/^[a-z0-9_]{1,25}$/.test(channel)) throw new Error('Unknown channel.');
+    const s = Math.round(seconds);
+    if (!(s > 0 && s <= 120)) throw new Error('Watch time must be reported in slices of up to 2 minutes.');
+    this.db.prepare("INSERT INTO stream_watch(platform, channel, started_at, seconds) VALUES ('twitch',?,?,?)").run(channel, now(), s);
+  }
+
+  trackingEnabled(): boolean { return this.getSetting('track_playtime') !== '0'; }
+  /** Turns the playtime tracker on/off now and remembers the choice. */
+  setTracking(on: boolean): void { this.setSetting('track_playtime', on ? '1' : '0'); if (on) this.tracker.start(); else this.tracker.stop(); }
+
+  // ---------- Downloads ----------
+  downloadDir(): string { return this.getSetting('download_dir') ?? defaultDownloadDir(); }
+  setDownloadDir(path: string): void {
+    const bad = validateDirectory(path); if (bad) throw new Error(bad);
+    this.setSetting('download_dir', path);
+  }
+  async revealDownload(id: number): Promise<LaunchResult> {
+    const d = this.downloads.get(id);
+    if (!d) return { ok: false, method: 'none', message: 'Download not found.' };
+    const target = d.status === 'completed' && existsSync(d.path) ? d.path : d.dir;
+    if (!existsSync(target)) return { ok: false, method: 'none', message: 'The folder does not exist (yet).' };
+    const win = process.platform === 'win32';
+    const r = win && target === d.path ? await this.runner.run('explorer.exe', [`/select,${d.path}`], {})
+      : await this.runner.run(win ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open', [d.dir], {});
+    return r.ok ? { ok: true, method: 'none', message: 'Opened folder.' } : { ok: false, method: 'none', message: r.error ?? 'Failed' };
+  }
+
+  // ---------- Home ----------
+  homeSummary(): { gameSeconds: number; gameSecondsWeek: number; trackedSeconds: number; streamSeconds: number; streamSecondsWeek: number; sparks: null;
+    games: number; installed: number; starred: number; updates: number; activeDownloads: number; playingNow: ReturnType<PlayTracker['running']>; trackingOk: boolean } {
+    const games = this.listGames();
+    const ids = new Set(games.map(g => g.id));
+    const weekAgo = new Date(Date.now() - 7 * 86400_000).toISOString();
+    const rec = this.db.prepare("SELECT game_id AS id, seconds, started_at AS at, source FROM playtime_records").all() as { id: number; seconds: number; at: string; source: string }[];
+    const mine = rec.filter(r => ids.has(r.id));
+    const sw = this.db.prepare('SELECT COALESCE(SUM(seconds),0) AS s, COALESCE(SUM(CASE WHEN started_at >= ? THEN seconds END),0) AS w FROM stream_watch').get(weekAgo) as { s: number; w: number };
+    return {
+      gameSeconds: mine.reduce((a, r) => a + r.seconds, 0),
+      gameSecondsWeek: mine.filter(r => r.source === 'local-tracked' && r.at >= weekAgo).reduce((a, r) => a + r.seconds, 0),
+      trackedSeconds: mine.filter(r => r.source === 'local-tracked').reduce((a, r) => a + r.seconds, 0),
+      streamSeconds: sw.s, streamSecondsWeek: sw.w, sparks: null,
+      games: games.length, installed: games.filter(g => g.ownerships.some(o => o.installed)).length, starred: games.filter(g => g.favorite).length,
+      updates: this.pendingUpdates().filter(u => u.status === 'update-available').length,
+      activeDownloads: this.downloads.list().filter(d => d.status === 'downloading' || d.status === 'queued').length,
+      playingNow: this.tracker.running(), trackingOk: this.tracker.lastError === null,
+    };
+  }
+  /** News for your Steam games: starred first, then most recently played, then installed. Up to 8 games. */
+  async news(): Promise<NewsItem[]> {
+    const games = this.listGames({ sort: 'last-played', dir: 'desc' }).filter(g => g.origin !== 'demo');
+    const pick: { appId: string; gameId: number; title: string }[] = [];
+    const add = (g: Game) => { const s = g.ownerships.find(o => o.platform === 'steam' && o.externalId); if (s && !pick.some(p => p.gameId === g.id)) pick.push({ appId: s.externalId!, gameId: g.id, title: g.title }); };
+    for (const g of games) if (g.favorite) add(g);
+    for (const g of games) if (g.lastPlayedAt) add(g);
+    for (const g of games) if (g.ownerships.some(o => o.installed)) add(g);
+    return (await steamNews(pick.slice(0, 8), this.fetchFn)).slice(0, 12);
   }
 
   // ---------- Demo mode ----------
@@ -261,7 +392,7 @@ export class AppService {
 
   pendingUpdates(): { game: Game; platform: PlatformId; status: 'update-available' | 'unknown'; canRequest: boolean }[] {
     const out: { game: Game; platform: PlatformId; status: 'update-available' | 'unknown'; canRequest: boolean }[] = [];
-    for (const g of this.library.listGames({ installed: 'installed' })) {
+    for (const g of this.listGames({ installed: 'installed' })) {
       for (const o of g.ownerships) {
         // Manual games have no store, hence no update concept; don't list them as "unknown".
         if (!o.installed || o.origin === 'demo' || o.platform === 'manual' || o.updateStatus === 'up-to-date') continue;
@@ -276,7 +407,7 @@ export class AppService {
   storage(): { totalBytes: number; freeBytes: number | null; diskBytes: number | null; drives: { path: string; freeBytes: number; diskBytes: number }[]; lowSpace: boolean; items: any[] } {
     const items: any[] = [];
     let total = 0;
-    for (const g of this.library.listGames()) {
+    for (const g of this.listGames()) {
       for (const o of g.ownerships) {
         if (!o.installPath) continue;
         const exists = existsSync(o.installPath);

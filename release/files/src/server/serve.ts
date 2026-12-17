@@ -22,6 +22,8 @@ const app = new AppService(db, { dataDir });
 try { app.fillArtwork(); } catch { /* artwork is optional */ }
 if ((process.env['ALLOAD_DEMO'] === '1' || process.argv.includes('--demo')) && !app.isDemo()) app.enableDemo();
 
+if (app.trackingEnabled() && process.env['ALLOAD_NO_TRACK'] !== '1') app.tracker.start();
+
 const supervised = process.env['ALLOAD_SUPERVISED'] === '1';
 const { start } = createAppServer({ app, uiDir, dataDir, onRestart: supervised ? () => { db.close(); process.exit(42); } : undefined });
 
