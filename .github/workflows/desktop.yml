@@ -12,6 +12,11 @@ on:
 permissions:
   contents: write
 
+# One build at a time, so two pushes never race to create the same release.
+concurrency:
+  group: desktop-installer
+  cancel-in-progress: false
+
 jobs:
   windows:
     runs-on: windows-latest
@@ -39,6 +44,14 @@ jobs:
           $have = (Get-FileHash build-node/node.exe -Algorithm SHA256).Hash.ToLower()
           if ($want -ne $have) { throw "node.exe checksum mismatch" }
           Write-Host "Bundled Node $v ($have)"
+
+      - name: Make sure the version tag exists
+        shell: bash
+        run: |
+          v="v$(node -p "require('./package.json').version")"
+          git fetch --tags --quiet
+          if ! git rev-parse "$v" >/dev/null 2>&1; then git tag "$v" && git push origin "$v"; fi
+          echo "Version tag $v"
 
       - name: Build and publish the installer
         shell: bash
