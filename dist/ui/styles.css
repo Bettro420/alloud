@@ -252,3 +252,25 @@ details > summary { list-style: none; } details > summary::before { content: "+ 
   .nav-group { font-size: 0; height: 1px; background: var(--line); margin: 10px 6px; }
   .nav a.nav-sub { padding: 9px; justify-content: center; }
 }
+
+/* ---------- Account + Spark ---------- */
+.auth { max-width: 520px; }
+.seg { display: inline-flex; border: 1px solid var(--line2); margin-bottom: 16px; }
+.seg button { background: none; border: 0; padding: 8px 16px; color: var(--muted); text-transform: uppercase; letter-spacing: .08em; font-size: 12px; font-weight: 600; }
+.seg button.on { background: var(--text); color: var(--on); }
+.form { display: flex; flex-direction: column; gap: 12px; }
+.form label { display: flex; flex-direction: column; gap: 6px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted); }
+.form label.check { flex-direction: row; text-transform: none; letter-spacing: 0; font-size: 14px; color: var(--text); }
+.row.friend { display: flex !important; align-items: center; gap: 12px; }
+.row-actions { margin-left: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.spark-count { font-family: var(--mono); font-weight: 700; }
+h3.mini { font-size: 12px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted); margin: 14px 0 8px; }
+.chan.pick { cursor: pointer; padding: 5px 10px; }
+.chan.pick input { margin: 0; }
+.chan.pick.on { background: var(--text); color: var(--on); border-color: var(--text); }
+.spark-compose { display: grid; grid-template-columns: minmax(0, 1.4fr) 1fr; gap: 18px; margin-top: 16px; align-items: start; }
+.spark-compose img, .spark-view { width: 100%; display: block; border: 1px solid var(--line); }
+.snap-dot { width: 10px; height: 10px; border: 1px solid var(--line2); flex: none; }
+.snap-dot.new { background: var(--text); border-color: var(--text); }
+textarea.input { width: 100%; resize: vertical; font: inherit; }
+@media (max-width: 700px) { .spark-compose { grid-template-columns: 1fr; } }

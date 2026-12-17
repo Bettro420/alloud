@@ -252,7 +252,7 @@ export function createAppServer(opts: ServerOptions): { server: Server; token: s
       let body: Buffer | string = await readFile(full);
       if (rel === 'index.html') body = body.toString('utf8').replace('__ALLOAD_TOKEN__', token).replace('__ALLOAD_UI_ID__', app.uiId());
       res.writeHead(200, { 'content-type': MIME[extname(full)] ?? 'application/octet-stream', 'cache-control': 'no-store',
-        'content-security-policy': "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-src https://player.twitch.tv; frame-ancestors 'none'" });
+        'content-security-policy': "default-src 'self'; img-src 'self' https: data:; style-src 'self' 'unsafe-inline'; connect-src 'self' https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; frame-src https://player.twitch.tv; frame-ancestors 'none'" });
       res.end(body);
     } catch { throw new HttpError(404, 'Not found'); }
   }

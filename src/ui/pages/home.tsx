@@ -2,6 +2,8 @@ import { useEffect } from 'react';
 import { api, fmtAgo, fmtHours } from '../api';
 import { Empty, ErrorBox, GameCard, GameRow, Skeletons, useAsync } from '../components';
 import { StreamCard } from './streams';
+import { useCloudUser, useFriendships } from '../cloud/firebase';
+import { activeStreak, localDay } from '../cloud/logic';
 
 export function HomePage({ open }: { open: (id: number) => void }) {
   const sum = useAsync<any>(() => api('/home'), []);
@@ -10,6 +12,9 @@ export function HomePage({ open }: { open: (id: number) => void }) {
   const updates = useAsync<any[]>(() => api('/updates'), []);
   const streams = useAsync<any>(() => api('/streams'), []);
   const news = useAsync<any[]>(() => api('/news'), []);
+  const cloudUser = useCloudUser();
+  const friends = useFriendships(cloudUser.user?.uid ?? null);
+  const sparks = cloudUser.user ? friends.list.filter(f => f.status === 'accepted').reduce((a, f) => a + activeStreak(f.streak, localDay()), 0) : null;
   // Keep "playing now" and the hour counters fresh while Home is open.
   useEffect(() => { const t = setInterval(() => sum.reload(), 30000); return () => clearInterval(t); }, []);
 
@@ -31,7 +36,7 @@ export function HomePage({ open }: { open: (id: number) => void }) {
           <em>{s ? (s.gameSecondsWeek > 0 ? `${fmtHours(s.gameSecondsWeek)} this week` : 'Measured by Alload while games run') : ''}</em></a>
         <a className="stat" href="#/streams"><span>Hours watching streams</span><b>{s ? fmtHours(s.streamSeconds) : '—'}</b>
           <em>{s && s.streamSecondsWeek > 0 ? `${fmtHours(s.streamSecondsWeek)} this week` : 'Counted in Alload’s player'}</em></a>
-        <a className="stat" href="#/spark"><span>Sparks</span><b>—</b><em>Coming soon</em></a>
+        <a className="stat" href="#/spark"><span>Sparks</span><b>{sparks === null ? '—' : `⚡ ${sparks}`}</b><em>{sparks === null ? 'Sign in to use Spark' : 'Days in a row with friends'}</em></a>
         <a className="stat" href="#/library"><span>Games</span><b>{s?.games ?? '—'}</b><em>{s ? `${s.installed} installed · ${s.starred} starred` : ''}</em></a>
         <a className="stat" href="#/downloads"><span>Updates waiting</span><b>{s?.updates ?? '—'}</b><em>Reported by your launchers</em></a>
         <a className="stat" href="#/dm"><span>Downloads</span><b>{s?.activeDownloads ?? '—'}</b><em>In progress or queued</em></a>

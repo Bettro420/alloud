@@ -8,7 +8,8 @@ import { GameDetailPage } from './pages/detail';
 import { UpdateBanner } from './updates';
 import { StreamsPage, WatchPage } from './pages/streams';
 import { DownloadManagerPage } from './pages/dm';
-import { SparkPage } from './pages/spark';
+import { SparkAgent, SparkPage } from './pages/spark';
+import { AccountPage } from './pages/account';
 import { DiscoverPage, DownloadsPage, PlatformsPage, ReviewsPage, SettingsPage, StoragePage } from './pages/misc';
 
 // Main tabs, then the pages that belong to Games, then Settings.
@@ -53,6 +54,7 @@ function App() {
   else if (route.startsWith('/watch/')) page = <WatchPage login={route.slice(7)} />;
   else if (route === '/dm') page = <DownloadManagerPage />;
   else if (route === '/spark') page = <SparkPage />;
+  else if (route === '/account') page = <AccountPage />;
   else if (route === '/discover') page = <DiscoverPage open={open} />;
   else if (route === '/downloads') page = <DownloadsPage open={open} />;
   else if (route === '/reviews') page = <ReviewsPage open={open} />;
@@ -79,6 +81,7 @@ function App() {
               {path === '/downloads' && badge > 0 && <span className="badge" aria-label={`${badge} updates`}>{badge}</span>}</a>;
           })}
           <div className="nav-group" aria-hidden="true" />
+          <a href="#/account" className={route === '/account' ? 'active' : ''} aria-current={route === '/account' ? 'page' : undefined}><Icon n="user" /><span className="label">Account</span></a>
           <a href="#/settings" className={route === '/settings' ? 'active' : ''} aria-current={route === '/settings' ? 'page' : undefined}><Icon n="settings" /><span className="label">Settings</span></a>
         </nav>
         <div className="sidebar-foot">{meta.data?.demo && <div className="demo-pill" style={{ marginBottom: 8 }}>DEMO MODE</div>}<div>Alload {meta.data?.version ?? ''}</div></div>
@@ -92,6 +95,7 @@ function App() {
           <span className="kbd" aria-hidden="true">/</span>
         </div>
         <UpdateBanner />
+        <SparkAgent />
         {page}
       </main>
     </div>
