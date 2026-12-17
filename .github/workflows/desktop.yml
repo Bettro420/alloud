@@ -1,10 +1,12 @@
 # Builds the Windows installer (Alload-Setup-<version>.exe) and attaches it to a GitHub Release.
-# Runs when a tag like v0.4.0 is pushed, or by hand from the Actions tab.
+# Runs when package.json changes on main (a new version) or by hand from the Actions tab.
+# electron-builder creates the release "v<version>" itself if it does not exist yet.
 name: Desktop installer
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
+    paths: ['package.json', 'desktop/**', '.github/workflows/desktop.yml']
   workflow_dispatch:
 
 permissions:
