@@ -29,6 +29,6 @@ jobs:
           set -o pipefail
           npx firebase emulators:exec --only firestore --project demo-alload "node --test --test-reporter=spec rules.test.mjs" 2>&1 | tee out.txt || {
             # Surface the reasons as annotations (readable without signing in).
-            grep -E "✖|Error|error|expected|FAILED|assert" out.txt | grep -v "^\s*at " | head -40 | sed 's/^/::error::/'
+            grep -E "✖|ℹ (pass|fail)|AssertionError|Expected|rules|Unexpected" out.txt | grep -v -E "PERMISSION_DENIED|GrpcConnection|evaluation error|false for" | head -40 | sed 's/^/::error::/'
             exit 1
           }
