@@ -44,11 +44,25 @@ export function useCloudUser(): { ready: boolean; user: User | null; profile: Pr
   useEffect(() => {
     if (!cloudConfigured()) return;
     const { auth, db } = cloud();
-    return onAuthStateChanged(auth, async u => {
+    let stopProfile: (() => void) | null = null;
+    let poll: number | null = null;
+    const stopAll = () => { stopProfile?.(); stopProfile = null; if (poll) clearInterval(poll); poll = null; };
+    const off = onAuthStateChanged(auth, u => {
+      stopAll();
       if (!u) { setSt({ ready: true, user: null, profile: null }); return; }
-      const p = await getDoc(doc(db, 'users', u.uid)).catch(() => null);
-      setSt({ ready: true, user: u, profile: p?.exists() ? { uid: u.uid, username: String(p.data().username) } : null });
+      setSt(s => ({ ready: true, user: u, profile: s.user?.uid === u.uid ? s.profile : null }));
+      // Live profile: right after sign-up it is written a moment after the account exists.
+      stopProfile = onSnapshot(doc(db, 'users', u.uid), p => setSt(s => ({ ...s, profile: p.exists() ? { uid: u.uid, username: String(p.data().username) } : null })), () => {});
+      // Notice the e-mail confirmation without a restart, and refresh the token so the server sees it too.
+      const check = async () => {
+        try {
+          await u.reload();
+          if (u.emailVerified) { await u.getIdToken(true); if (poll) clearInterval(poll); poll = null; setSt(s => ({ ...s, user: auth.currentUser })); }
+        } catch { /* offline: try again later */ }
+      };
+      if (!u.emailVerified) { void check(); poll = window.setInterval(check, 8000); }
     });
+    return () => { off(); stopAll(); };
   }, []);
   return st;
 }

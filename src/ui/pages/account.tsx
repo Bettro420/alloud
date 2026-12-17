@@ -106,8 +106,9 @@ export function AccountPage() {
       <h1>Account</h1>
       <div className="panel section">
         <h2>{profile?.username ?? 'Your account'}</h2>
+        {!profile && <p className="muted small">Your username could not be loaded. If this stays, check that the Firestore rules are published.</p>}
         <p className="muted">{user.email} · {user.emailVerified ? 'e-mail confirmed' : 'e-mail not confirmed yet'}</p>
-        {!user.emailVerified && <p className="muted small">Confirm your e-mail to add friends and send Sparks. <button className="linklike" onClick={async () => { await resendVerification(); toast('Sent again. Check your inbox.', 'ok'); }}>Send the e-mail again</button> · after confirming, <button className="linklike" onClick={() => location.reload()}>reload</button>.</p>}
+        {!user.emailVerified && <p className="muted small">Confirm your e-mail to add friends and send Sparks. <button className="linklike" onClick={async () => { await resendVerification(); toast('Sent again. Check your inbox.', 'ok'); }}>Send the e-mail again</button> (also check your spam folder). Alload notices the confirmation by itself.</p>}
         <div className="toolbar"><button className="btn" onClick={() => logOut()}>Sign out</button><button className="btn" onClick={() => setDeleting(true)}>Delete account</button></div>
       </div>
       <div className="panel section"><h2>Friends</h2>

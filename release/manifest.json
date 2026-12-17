@@ -1,11 +1,11 @@
 {
-  "version": "0.4.0",
-  "notes": "Desktop app, Alload accounts, friends and Spark",
+  "version": "0.4.1",
+  "notes": "Account: username and e-mail confirmation update live",
   "files": [
     {
       "path": "dist/ui/app.js",
-      "sha256": "d8c296fff48f83d6535d859493a296beea61ded72d783bf45a0cb4011011f649",
-      "size": 941971
+      "sha256": "179128dad75257dbeec69885f692ccfe85f9878639ba72fe71a0ade266653d5e",
+      "size": 942399
     },
     {
       "path": "dist/ui/favicon.png",
@@ -39,7 +39,7 @@
     },
     {
       "path": "package.json",
-      "sha256": "4335ecbf1616b56fbc3ba73e51aba90ca8e771ac14b421b02bba535f50846df7",
+      "sha256": "053247d92c951d0019f40fb792c874d37325e64226d7ad6368287035ef2d4534",
       "size": 2213
     },
     {
@@ -203,5 +203,5 @@
       "size": 2804
     }
   ],
-  "signature": "ab7E+xas5GaSl8armApgS7EIAqIJLuiffpyzG+wwYo9xAcOjw5X6qkyhm41wsOESfHN2lJcxSNJ/M9qBsdv9Ag=="
+  "signature": "ETWzH8+LfhSSC8mp1EdHy0PyFDLRggSrXDhWf+AcwTacpbpJGg5Cp73XsEvwZOn57J0mNEWJJui6TLD04rgHBg=="
 }
