@@ -6,7 +6,7 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function uid() { return request.auth.uid; }
     function verified() { return signedIn() && request.auth.token.email_verified == true; }
-    function path(p) { return /databases/$(database)/documents/$(p); }
+    function other(members) { return members[0] == uid() ? members[1] : members[0]; }
     function blocked(owner, other) { return exists(/databases/$(database)/documents/users/$(owner)/blocked/$(other)); }
     function pair(a, b) { return a < b ? a + '_' + b : b + '_' + a; }
     function friends(a, b) {
@@ -53,7 +53,7 @@ service cloud.firestore {
         && request.resource.data.requestedBy == uid()
         && request.resource.data.status == 'pending'
         && request.resource.data.streak == 0 && request.resource.data.streakDay == null && request.resource.data.lastSent.size() == 0
-        && exists(path('users/' + (request.resource.data.members[0] == uid() ? request.resource.data.members[1] : request.resource.data.members[0])))
+        && exists(/databases/$(database)/documents/users/$(other(request.resource.data.members)))
         && !blocked(request.resource.data.members[0], request.resource.data.members[1])
         && !blocked(request.resource.data.members[1], request.resource.data.members[0]);
       allow update: if signedIn() && uid() in resource.data.members
@@ -81,7 +81,7 @@ service cloud.firestore {
         && request.resource.data.expiresAt is timestamp
         && request.resource.data.expiresAt <= request.time + duration.value(25, 'h')
         && request.resource.data.width is int && request.resource.data.height is int
-        && exists(path('snapData/' + id));
+        && exists(/databases/$(database)/documents/snapData/$(id));
       allow update: if signedIn() && resource.data.to == uid()
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['opened'])
         && request.resource.data.opened == true;
