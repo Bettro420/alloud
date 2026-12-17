@@ -1,0 +1,44 @@
+# Builds the Windows installer (Alload-Setup-<version>.exe) and attaches it to a GitHub Release.
+# Runs when a tag like v0.4.0 is pushed, or by hand from the Actions tab.
+name: Desktop installer
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22.13'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build the interface
+        run: node scripts/build-ui.mjs
+
+      - name: Bundle Node.js for the app (official build from nodejs.org)
+        shell: pwsh
+        run: |
+          $v = node -p "process.version"
+          New-Item -ItemType Directory -Force build-node | Out-Null
+          Invoke-WebRequest "https://nodejs.org/dist/$v/win-x64/node.exe" -OutFile build-node/node.exe
+          $sums = (Invoke-WebRequest "https://nodejs.org/dist/$v/SHASUMS256.txt").Content
+          $want = ($sums -split "`n" | Where-Object { $_ -match ' win-x64/node.exe$' }) -replace ' .*',''
+          $have = (Get-FileHash build-node/node.exe -Algorithm SHA256).Hash.ToLower()
+          if ($want -ne $have) { throw "node.exe checksum mismatch" }
+          Write-Host "Bundled Node $v ($have)"
+
+      - name: Build and publish the installer
+        run: npx electron-builder --win nsis --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

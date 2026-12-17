@@ -16,6 +16,8 @@ function loadEsbuild() {
 }
 
 const nodePaths = [join(root, 'node_modules')];
+// Optional extra dependency folder (used when node_modules is shared/read-only).
+if (process.env.ALLOAD_DEPS) nodePaths.unshift(join(process.env.ALLOAD_DEPS, 'node_modules'));
 try { nodePaths.push(execFileSync('npm', ['root', '-g'], { encoding: 'utf8' }).trim()); } catch { /* ignore */ }
 
 const esbuild = loadEsbuild();

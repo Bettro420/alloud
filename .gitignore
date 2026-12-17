@@ -4,3 +4,5 @@ node_modules_tools
 *.sqlite*
 .env
 *.pem
+dist-desktop/
+build-node/
