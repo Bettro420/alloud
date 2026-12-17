@@ -1,0 +1,27 @@
+{
+  "name": "alload",
+  "version": "0.2.1",
+  "private": true,
+  "description": "Alload - Every game. One library. One place to manage it all.",
+  "type": "module",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:ui": "node scripts/build-ui.mjs",
+    "build": "npm run typecheck && npm run build:ui",
+    "start": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/server/main.ts",
+    "start:demo": "node --experimental-strip-types --disable-warning=ExperimentalWarning src/server/main.ts --demo",
+    "test": "node --experimental-strip-types --disable-warning=ExperimentalWarning --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0",
+    "esbuild": "^0.28.0",
+    "typescript": "^6.0.0"
+  }
+}

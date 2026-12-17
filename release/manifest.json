@@ -1,0 +1,187 @@
+{
+  "version": "0.2.1",
+  "notes": "Default update channel on GitHub",
+  "files": [
+    {
+      "path": "dist/ui/app.js",
+      "sha256": "c2b8ca510c4c92918cbb2c2dcdf7f60333df997c6346935446ce5d5be9fe90e0",
+      "size": 255643
+    },
+    {
+      "path": "dist/ui/app.js.map",
+      "sha256": "185d1e89a3d3bf6ec207649e15b45c5d55bcd1e8f2036051d41df32bd887d748",
+      "size": 1046122
+    },
+    {
+      "path": "dist/ui/favicon.png",
+      "sha256": "d6fd68e7152fe433fc9cfe39530f1a5bf2f8f7fbe50ad8e1f99e4e48f35c623b",
+      "size": 1653
+    },
+    {
+      "path": "dist/ui/favicon.svg",
+      "sha256": "4c08dfe62ddf9b4eb61aa5487638f28c225fa3c076ce8b7b5bfe67d37eead959",
+      "size": 371
+    },
+    {
+      "path": "dist/ui/index.html",
+      "sha256": "096fddcb9e99261bebbf47b1f17f9da79470dee57d046934dba7c1c2e0f3d478",
+      "size": 489
+    },
+    {
+      "path": "dist/ui/logo-full.png",
+      "sha256": "eee4f8cbde8d2adb3c4ce3ab0e3cf08febd256fdd3618437590a915bc815e474",
+      "size": 12641
+    },
+    {
+      "path": "dist/ui/logo-mark.png",
+      "sha256": "585e6881781f2b0f14de3fae372d15522b3a360f4c92b4020645349a747c4b8d",
+      "size": 6853
+    },
+    {
+      "path": "dist/ui/styles.css",
+      "sha256": "5e10391898191d15c6b768ee1268d466794cdec9eae4b6d3b12b6079886bc6da",
+      "size": 17941
+    },
+    {
+      "path": "package.json",
+      "sha256": "1eb9bd0ac255afeffa0c119c29b89e6b536bb2afa1df2d4612296ca30404549d",
+      "size": 893
+    },
+    {
+      "path": "src/core/database/db.ts",
+      "sha256": "91d076af6c780a9dddea98a1835480ab0a0b647b712f4ad86edcfc0df75e8cc5",
+      "size": 2151
+    },
+    {
+      "path": "src/core/database/library.ts",
+      "sha256": "e76978c6254e9099d819248042893d2c79c18fba538492718f75e95d7d842443",
+      "size": 17985
+    },
+    {
+      "path": "src/core/database/migrations.ts",
+      "sha256": "7a4b74cf71a49b1fa7d281926df0b1a7c91397a924a36f4b3811d672832c19ca",
+      "size": 4999
+    },
+    {
+      "path": "src/core/integrations/adapter.ts",
+      "sha256": "db7ee34d0068e84ef98e11804e349699446b1edecf55fc8b8042406fd3327666",
+      "size": 1315
+    },
+    {
+      "path": "src/core/integrations/epic.ts",
+      "sha256": "cdbc716faa897d6eab2c37373d16ce488e131ed1d03bc894fe793aeb89d54be6",
+      "size": 6761
+    },
+    {
+      "path": "src/core/integrations/library-only.ts",
+      "sha256": "6d7dd27d33323fb1b59dfbcfb75e7bfd778ea12c09ada67e1de124886bf60801",
+      "size": 4547
+    },
+    {
+      "path": "src/core/integrations/registry-names.ts",
+      "sha256": "1de70a8a82339b97223e43f0d16879af736c5382160d0b80a0fba9d9cc66eeea",
+      "size": 378
+    },
+    {
+      "path": "src/core/integrations/registry.ts",
+      "sha256": "80f1795cc8636f8ea49481ec6fea687fc7e12cc4b26edc0e2736dcd0e332b6bd",
+      "size": 810
+    },
+    {
+      "path": "src/core/integrations/steam-web.ts",
+      "sha256": "9e1715d56dac8354f252665fd06f3b95915b20b5f1ba9ec31254c009d2184496",
+      "size": 2461
+    },
+    {
+      "path": "src/core/integrations/steam.ts",
+      "sha256": "c356463d5ce3c8301e34e3e6432d24533519a78b77bb3dbc2ecca53afc1822d2",
+      "size": 6293
+    },
+    {
+      "path": "src/core/integrations/vdf.ts",
+      "sha256": "1f8f91bb8aa5b7d0bb93cc9350d0e304575e458d8a5459851c51cc2a527b46eb",
+      "size": 1667
+    },
+    {
+      "path": "src/core/launcher/launcher.ts",
+      "sha256": "bcdbde2affc4f264e829bd0ed1227e8de11c868c845b77bab29089f94178529a",
+      "size": 5144
+    },
+    {
+      "path": "src/core/reviews/steam.ts",
+      "sha256": "cebd4366e1779ce86fc26de433bfc1be0a93bab40da87c5fb6af8fd820f86d26",
+      "size": 2435
+    },
+    {
+      "path": "src/core/services/app.ts",
+      "sha256": "629612c8edaf7559e8918744dd9fafb1aa26b36acdb9a424444252a9016a0ba1",
+      "size": 33740
+    },
+    {
+      "path": "src/core/services/appinfo.ts",
+      "sha256": "f6f82093bef00fa9b34bb678b23ad8bf7c8e6377f4d9df56a8915f51e4977cbd",
+      "size": 2388
+    },
+    {
+      "path": "src/core/services/artwork.ts",
+      "sha256": "f682c61b95c6f4224f6ba48005c7334390d2111ed9f195ba633f7eba079400ca",
+      "size": 2793
+    },
+    {
+      "path": "src/core/services/demo.ts",
+      "sha256": "5df49e5f7c681cd1564e833657acc6d8fc73c68eacb2ac500ca6f9ac8d6e74a5",
+      "size": 4265
+    },
+    {
+      "path": "src/core/services/log.ts",
+      "sha256": "d24a01858b9eeb1a0e172d6e0b65e4db619f5b551c7bbbb5c34727a671986936",
+      "size": 1065
+    },
+    {
+      "path": "src/core/services/release.ts",
+      "sha256": "03057b7b8b06d749f7bad4e968afe071e5789d5fcb049ca385a70de9b7cc3f63",
+      "size": 3073
+    },
+    {
+      "path": "src/core/services/steamcache.ts",
+      "sha256": "0b5e97f8e0555918689e1578d934ae22a927fd35b0af12231fafb9ae42953b7e",
+      "size": 3141
+    },
+    {
+      "path": "src/core/services/update-key.ts",
+      "sha256": "a4d0a27d2361a534b9ea1f18c82b0acf87d5a3a176ad7e42e07ee7a1db3c3595",
+      "size": 254
+    },
+    {
+      "path": "src/core/services/updater.ts",
+      "sha256": "1765ac75e92332f1aaafc236159ffe4a65fb2f5fa3276a205819fccec7701e1a",
+      "size": 6234
+    },
+    {
+      "path": "src/core/types.ts",
+      "sha256": "ad88b418646ffa391b92bf7e170c141e08ce6d036013fc515aaa7087e04b4c92",
+      "size": 4124
+    },
+    {
+      "path": "src/server/main.ts",
+      "sha256": "191fa28d2feca061f98430f9bdc7920cb9910ba5c054119f97f292546b25343d",
+      "size": 4903
+    },
+    {
+      "path": "src/server/serve.ts",
+      "sha256": "9df94be9af6018de683a1c456004c50f7efce867bb5ce9c182c06c4167f9437b",
+      "size": 2481
+    },
+    {
+      "path": "src/server/server.ts",
+      "sha256": "59a0fb6f7d0e4e17b1a20379041da5ba14a2d8bb4420692d2bef702333a1af10",
+      "size": 14284
+    },
+    {
+      "path": "src/server/window.ts",
+      "sha256": "4af402f5b9196cd32505207198baa6feb1d9e25c84db14bada7c2615a4893672",
+      "size": 2804
+    }
+  ],
+  "signature": "I7qxUJK1igo4I6jH6DOrMzXzoA14nLE6ONtnEyfiA2Ly431FTtsPRw8UQdi7HkWP6ltlwknEedW4p1MkXSP7CQ=="
+}

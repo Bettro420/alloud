@@ -1,0 +1,532 @@
+import { existsSync, statfsSync, readdirSync, statSync, lstatSync } from 'node:fs';
+import { join } from 'node:path';
+import { backupDatabase, tx, type DB } from '../database/db.ts';
+import { Library } from '../database/library.ts';
+import { ADAPTERS, getAdapter } from '../integrations/registry.ts';
+import type { AdapterOptions } from '../integrations/adapter.ts';
+import { executePlan, launchExecutable, nodeRunner, validateDirectory, validateExecutable, type Runner } from '../launcher/launcher.ts';
+import { loadDemo } from './demo.ts';
+import { fetchSteamReviews, type Fetch } from '../reviews/steam.ts';
+import { fetchOwnedGames } from '../integrations/steam-web.ts';
+import { steamArt, loadEpicCatalog } from './artwork.ts';
+import { catalogFile } from '../integrations/epic.ts';
+import { normalizeTitle } from '../database/library.ts';
+/** Official update channel: signed releases in the public GitHub repository. */
+export const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/Bettro420/alloud/main/release';
+import { APP_ROOT, FingerprintCache, readVersion } from './appinfo.ts';
+import { applyUpdate, checkForUpdate, defaultGet, fetchManifest, isNewer, validateUpdateUrl, type HttpGet } from './updater.ts';
+import { UPDATE_PUBLIC_KEY_PEM } from './update-key.ts';
+import { log } from './log.ts';
+import type { Game, Job, JobKind, LaunchResult, PlatformId, PlatformInfo } from '../types.ts';
+
+const now = () => new Date().toISOString();
+
+export interface AppOptions {
+  adapterOptions?: AdapterOptions; runner?: Runner; fetch?: Fetch; env?: Record<string, string | undefined>;
+  /** Update support. root = folder holding package.json/src/dist; dataDir = where staging/backups live. */
+  root?: string; dataDir?: string; httpGet?: HttpGet; updatePublicKeyPem?: string;
+}
+
+export interface UpdateState {
+  currentVersion: string; url: string | null; lastCheckAt: string | null; available: boolean; availableVersion: string | null;
+  notes: string | null; error: string | null; busy: boolean; canInstall: boolean;
+}
+
+export class AppService {
+  readonly library: Library;
+  readonly db: DB;
+  private opts: AppOptions;
+  private activeLaunches = new Set<number>();
+  private fp: FingerprintCache;
+  private loadedServerId: string;
+  private upd: { lastCheckAt: string | null; available: boolean; version: string | null; notes: string | null; error: string | null; busy: boolean } =
+    { lastCheckAt: null, available: false, version: null, notes: null, error: null, busy: false };
+
+  constructor(db: DB, opts: AppOptions = {}) {
+    this.db = db;
+    this.opts = opts;
+    this.library = new Library(db);
+    this.fp = new FingerprintCache(opts.root ?? APP_ROOT);
+    this.loadedServerId = this.fp.get('server', true);
+  }
+
+  private get runner() { return this.opts.runner ?? nodeRunner; }
+
+  // ---------- Settings ----------
+  getSetting(key: string): string | null {
+    const r = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key) as { value: string } | undefined;
+    return r?.value ?? null;
+  }
+  setSetting(key: string, value: string): void {
+    this.db.prepare('INSERT INTO settings(key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value = excluded.value').run(key, value);
+  }
+
+  // ---------- Demo mode ----------
+  isDemo(): boolean { return this.getSetting('demo_mode') === '1'; }
+  enableDemo(): number { const n = loadDemo(this.library); this.setSetting('demo_mode', '1'); return n; }
+  disableDemo(): void { this.library.clearDemo(); this.setSetting('demo_mode', '0'); }
+
+  // ---------- Platforms ----------
+  listPlatforms(): PlatformInfo[] {
+    return (Object.keys(ADAPTERS) as PlatformId[]).map(id => {
+      const a = getAdapter(id);
+      const probe = a.detectLauncher(this.opts.adapterOptions);
+      const count = (this.db.prepare("SELECT COUNT(*) AS n FROM ownerships WHERE platform = ? AND origin <> 'demo'").get(id) as { n: number }).n;
+      const sync = this.db.prepare('SELECT status, finished_at, message FROM sync_history WHERE platform = ? ORDER BY id DESC LIMIT 1').get(id) as any;
+      const acct = this.db.prepare('SELECT label FROM accounts WHERE platform = ?').get(id) as { label: string } | undefined;
+      return {
+        id, name: (this.db.prepare('SELECT name FROM platforms WHERE id = ?').get(id) as { name: string }).name,
+        capabilities: a.capabilities, launcherInstalled: probe.installed, launcherPath: probe.path,
+        // No OAuth/credential flow exists yet, so nothing is ever "connected" via an account.
+        connected: !!acct, accountLabel: acct?.label ?? null, gameCount: count,
+        lastSyncAt: sync?.finished_at ?? null, lastSyncStatus: sync?.status ?? null, lastSyncMessage: sync?.message ?? null,
+      };
+    });
+  }
+
+  /** Scan the local machine for installed games on one platform. Never deletes existing entries. */
+  async syncPlatform(id: PlatformId): Promise<{ found: number; added: number; updated: number; status: 'ok' | 'error'; message: string }> {
+    const a = getAdapter(id);
+    const started = now();
+    if (!a.capabilities.detectInstalled) {
+      const msg = 'Local detection is not implemented for this platform yet.';
+      this.db.prepare('INSERT INTO sync_history(platform,started_at,finished_at,status,games_found,message) VALUES (?,?,?,?,?,?)')
+        .run(id, started, now(), 'error', 0, msg);
+      return { found: 0, added: 0, updated: 0, status: 'error', message: msg };
+    }
+    try {
+      const detected = await a.detectInstalled(this.opts.adapterOptions);
+      const { added, updated } = this.library.applyDetected(detected);
+      const msg = detected.length ? `Found ${detected.length} installed game(s).` : 'No installed games found (is the launcher installed here?).';
+      this.db.prepare('INSERT INTO sync_history(platform,started_at,finished_at,status,games_found,message) VALUES (?,?,?,?,?,?)')
+        .run(id, started, now(), 'ok', detected.length, msg);
+      this.verifyPaths(); this.fillArtwork();
+      log.info('sync', { platform: id, found: detected.length });
+      return { found: detected.length, added, updated, status: 'ok', message: msg };
+    } catch (e) {
+      const msg = `Sync failed: ${(e as Error).message}. Your library was not changed.`;
+      this.db.prepare('INSERT INTO sync_history(platform,started_at,finished_at,status,games_found,message) VALUES (?,?,?,?,?,?)')
+        .run(id, started, now(), 'error', 0, msg);
+      log.error('sync failed', { platform: id, error: (e as Error).message });
+      return { found: 0, added: 0, updated: 0, status: 'error', message: msg };
+    }
+  }
+
+  /**
+   * Gives every game a cover + wide background when a trustworthy source exists. Local only (no network, no account):
+   * Steam store artwork by app id, and the Epic launcher's own catalog cache (by Epic app id, else exact title).
+   * Only empty fields are filled, so artwork you set yourself is never replaced. Games with no source keep the placeholder.
+   */
+  fillArtwork(): { updated: number; stillMissing: number } {
+    const rows = this.db.prepare(`SELECT id, title, developer, description, cover_url AS cover, background_url AS bg FROM games
+      WHERE origin != 'demo' AND (cover_url IS NULL OR background_url IS NULL)`).all() as { id: number; title: string; developer: string | null; description: string | null; cover: string | null; bg: string | null }[];
+    if (!rows.length) return { updated: 0, stillMissing: 0 };
+    const own = this.db.prepare('SELECT platform, external_id AS ext FROM ownerships WHERE game_id = ?');
+    const file = catalogFile(this.opts.adapterOptions ?? {});
+    const catalog = file ? loadEpicCatalog(file) : null;
+    const set = this.db.prepare(`UPDATE games SET cover_url = COALESCE(cover_url, ?), background_url = COALESCE(background_url, ?),
+      developer = COALESCE(developer, ?), description = COALESCE(description, ?) WHERE id = ?`);
+    let updated = 0, stillMissing = 0;
+    for (const g of rows) {
+      const owns = own.all(g.id) as { platform: string; ext: string | null }[];
+      let art = null as ReturnType<typeof steamArt>;
+      for (const o of owns) if (!art && o.platform === 'steam' && o.ext) art = steamArt(o.ext);
+      if (catalog) for (const o of owns) if (o.platform === 'epic' && o.ext) { const e = catalog.byAppId.get(o.ext); if (e) { art = art ? { ...e, cover: art.cover ?? e.cover, hero: art.hero ?? e.hero } : e; } }
+      if (!art && catalog) art = catalog.byTitle.get(normalizeTitle(g.title)) ?? null;
+      if (!art) { stillMissing++; continue; }
+      if ((g.cover || !art.cover) && (g.bg || !art.hero)) { continue; }
+      set.run(art.cover, art.hero, art.developer ?? null, art.description ?? null, g.id); updated++;
+    }
+    return { updated, stillMissing };
+  }
+
+  adapterOptions() { return this.opts.adapterOptions ?? {}; }
+
+  /** Refresh whether each recorded install directory still exists. */
+  verifyPaths(): void {
+    const rows = this.db.prepare('SELECT id, install_path FROM ownerships WHERE install_path IS NOT NULL').all() as { id: number; install_path: string }[];
+    const up = this.db.prepare('UPDATE ownerships SET path_status = ? WHERE id = ?');
+    for (const r of rows) up.run(existsSync(r.install_path) ? 'ok' : 'missing', r.id);
+  }
+
+  // ---------- Manual games ----------
+  addManualGame(input: { title: string; executable?: string; installPath?: string; developer?: string; genres?: string[]; description?: string }): number {
+    if (!input.title?.trim()) throw new Error('Title is required.');
+    if (input.executable) { const e = validateExecutable(input.executable); if (e) throw new Error(e); }
+    if (input.installPath) { const e = validateDirectory(input.installPath); if (e) throw new Error(e); }
+    const id = this.library.addManualGame({
+      title: input.title, developer: input.developer ?? null, genres: input.genres ?? [],
+      description: input.description ?? null, executable: input.executable ?? null, installPath: input.installPath ?? null,
+    });
+    this.verifyPaths();
+    return id;
+  }
+
+  // ---------- Launching ----------
+  async launch(gameId: number, platform?: PlatformId): Promise<LaunchResult> {
+    const game = this.library.getGame(gameId);
+    if (!game) return { ok: false, method: 'none', message: 'Game not found.' };
+    const own = platform ? game.ownerships.find(o => o.platform === platform)
+      : game.ownerships.find(o => o.installed) ?? game.ownerships[0];
+    if (!own) return { ok: false, method: 'none', message: 'No store association for this game.' };
+    if (own.origin === 'demo') return { ok: false, method: 'none', message: 'Demo entry: nothing real to launch.' };
+    if (this.activeLaunches.has(gameId)) return { ok: false, method: 'none', message: 'This game was just launched. Please wait.' };
+
+    const result = await this.doLaunch(gameId, own);
+    // Double-click guard applies only to launches that actually started; a failed attempt can be retried at once.
+    if (result.ok) { this.activeLaunches.add(gameId); setTimeout(() => this.activeLaunches.delete(gameId), 5000).unref?.(); }
+    return result;
+  }
+
+  private async doLaunch(gameId: number, own: Game['ownerships'][number]): Promise<LaunchResult> {
+    const adapter = getAdapter(own.platform);
+    const startedAt = now();
+    if (own.platform === 'manual') {
+      const exe = (this.db.prepare('SELECT executable FROM ownerships WHERE id = ?').get(own.id) as { executable: string | null }).executable;
+      if (!exe) return { ok: false, method: 'none', message: 'No executable set. Use "Edit" on the game page to choose one.' };
+      return launchExecutable(exe, this.runner, secs => this.library.recordPlaytime(gameId, 'manual', startedAt, secs));
+    }
+    const probe = adapter.detectLauncher(this.opts.adapterOptions);
+    return executePlan(adapter.launchPlan(own), probe.path, this.runner);
+  }
+
+  // ---------- Install / update jobs (hand-off to official client) ----------
+  requestJob(gameId: number, platform: PlatformId, kind: JobKind): Job {
+    const game = this.library.getGame(gameId);
+    if (!game) throw new Error('Game not found.');
+    const own = game.ownerships.find(o => o.platform === platform);
+    if (!own) throw new Error('Game is not associated with that platform.');
+    if (own.origin === 'demo') throw new Error('Demo entry: no real install/update can be requested.');
+    const adapter = getAdapter(platform);
+    const cap = kind === 'install' ? adapter.capabilities.install : adapter.capabilities.update;
+    if (!cap) throw new Error(`${adapter.capabilities.level} integration for this platform cannot start ${kind}s. Use the official launcher.`);
+    try {
+      const r = this.db.prepare('INSERT INTO jobs(game_id,platform,kind,status,progress,message,created_at,updated_at) VALUES (?,?,?,?,?,?,?,?)')
+        .run(gameId, platform, kind, 'queued', null, null, now(), now());
+      return this.getJob(Number(r.lastInsertRowid))!;
+    } catch (e) {
+      if (/UNIQUE/.test((e as Error).message)) throw new Error('An install/update for this game on this platform is already active.');
+      throw e;
+    }
+  }
+
+  async startJob(jobId: number): Promise<Job> {
+    const job = this.getJob(jobId);
+    if (!job) throw new Error('Job not found.');
+    if (job.status !== 'queued') throw new Error(`Job is ${job.status}, not queued.`);
+    const game = this.library.getGame(job.gameId)!;
+    const own = game.ownerships.find(o => o.platform === job.platform)!;
+    const adapter = getAdapter(job.platform);
+    const plan = job.kind === 'install' ? adapter.installPlan(own) : adapter.updatePlan(own);
+    const res = await executePlan(plan, adapter.detectLauncher(this.opts.adapterOptions).path, this.runner);
+    // "requested" = handed to the official client. We never claim completion: it cannot be observed.
+    this.setJob(jobId, res.ok ? 'requested' : 'failed', res.ok
+      ? (job.kind === 'update'
+        ? `Opened the ${adapter.id} downloads page. Alload cannot start the update itself: start it there if it has not begun. Alload cannot verify completion.`
+        : `Handed to ${adapter.id}. Open the official client to watch progress; Alload cannot verify completion.`)
+      : res.message);
+    return this.getJob(jobId)!;
+  }
+
+  cancelJob(jobId: number): Job {
+    const job = this.getJob(jobId);
+    if (!job) throw new Error('Job not found.');
+    if (job.status === 'queued') this.setJob(jobId, 'cancelled', 'Cancelled before being sent to the client.');
+    else if (job.status === 'requested') this.setJob(jobId, 'cancelled', 'Dismissed in Alload. This does NOT cancel anything in the official client.');
+    else throw new Error(`Job is already ${job.status}.`);
+    return this.getJob(jobId)!;
+  }
+
+  /** User confirms the official client finished. Alload cannot verify this itself. */
+  markJobCompletedByUser(jobId: number): Job {
+    this.setJob(jobId, 'completed', 'Marked complete by you (not verified by Alload).');
+    return this.getJob(jobId)!;
+  }
+
+  private setJob(id: number, status: Job['status'], message: string) {
+    this.db.prepare('UPDATE jobs SET status = ?, message = ?, updated_at = ? WHERE id = ?').run(status, message, now(), id);
+  }
+
+  getJob(id: number): Job | null {
+    const r = this.db.prepare('SELECT j.*, g.title FROM jobs j JOIN games g ON g.id = j.game_id WHERE j.id = ?').get(id) as any;
+    return r ? this.rowToJob(r) : null;
+  }
+  listJobs(): Job[] {
+    return (this.db.prepare('SELECT j.*, g.title FROM jobs j JOIN games g ON g.id = j.game_id ORDER BY j.id DESC').all() as any[]).map(r => this.rowToJob(r));
+  }
+  private rowToJob(r: any): Job {
+    return { id: r.id, gameId: r.game_id, gameTitle: r.title, platform: r.platform, kind: r.kind, status: r.status,
+      mode: 'client-handoff', progress: r.progress, message: r.message, createdAt: r.created_at, updatedAt: r.updated_at };
+  }
+
+  pendingUpdates(): { game: Game; platform: PlatformId; status: 'update-available' | 'unknown'; canRequest: boolean }[] {
+    const out: { game: Game; platform: PlatformId; status: 'update-available' | 'unknown'; canRequest: boolean }[] = [];
+    for (const g of this.library.listGames({ installed: 'installed' })) {
+      for (const o of g.ownerships) {
+        // Manual games have no store, hence no update concept; don't list them as "unknown".
+        if (!o.installed || o.origin === 'demo' || o.platform === 'manual' || o.updateStatus === 'up-to-date') continue;
+        out.push({ game: g, platform: o.platform, status: o.updateStatus === 'update-available' ? 'update-available' : 'unknown',
+          canRequest: getAdapter(o.platform).capabilities.update });
+      }
+    }
+    return out;
+  }
+
+  // ---------- Storage ----------
+  storage(): { totalBytes: number; freeBytes: number | null; diskBytes: number | null; drives: { path: string; freeBytes: number; diskBytes: number }[]; lowSpace: boolean; items: any[] } {
+    const items: any[] = [];
+    let total = 0;
+    for (const g of this.library.listGames()) {
+      for (const o of g.ownerships) {
+        if (!o.installPath) continue;
+        const exists = existsSync(o.installPath);
+        total += o.installSizeBytes ?? 0;
+        items.push({ gameId: g.id, title: g.title, platform: o.platform, path: o.installPath, sizeBytes: o.installSizeBytes,
+          pathStatus: exists ? 'ok' : 'missing', demo: o.origin === 'demo' });
+      }
+    }
+    items.sort((a, b) => (b.sizeBytes ?? -1) - (a.sizeBytes ?? -1));
+    // Free space per distinct drive that actually holds an install; falls back to the working drive.
+    const drives = new Map<number, { path: string; freeBytes: number; diskBytes: number }>();
+    for (const it of items) {
+      if (it.demo || it.pathStatus !== 'ok') continue;
+      try { const dev = statSync(it.path).dev; if (!drives.has(dev)) { const f = statfsSync(it.path); drives.set(dev, { path: it.path, freeBytes: f.bavail * f.bsize, diskBytes: f.blocks * f.bsize }); } } catch { /* skip */ }
+    }
+    if (drives.size === 0) { try { const f = statfsSync(process.cwd()); drives.set(0, { path: process.cwd(), freeBytes: f.bavail * f.bsize, diskBytes: f.blocks * f.bsize }); } catch { /* unknown */ } }
+    const list = [...drives.values()];
+    const free = list.length ? Math.min(...list.map(d => d.freeBytes)) : null;
+    const disk = list.length ? list.reduce((a, d) => a + d.diskBytes, 0) : null;
+    return { totalBytes: total, freeBytes: free, diskBytes: disk, drives: list, lowSpace: free !== null && free < 10 * 1024 ** 3, items };
+  }
+
+  async openFolder(path: string): Promise<LaunchResult> {
+    const bad = validateDirectory(path);
+    if (bad) return { ok: false, method: 'none', message: bad };
+    // Only paths that Alload itself has recorded may be opened.
+    const known = this.db.prepare('SELECT 1 FROM ownerships WHERE install_path = ? LIMIT 1').get(path);
+    if (!known) return { ok: false, method: 'none', message: 'Path is not a recorded install location.' };
+    const file = process.platform === 'win32' ? 'explorer.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+    const r = await this.runner.run(file, [path], {});
+    return r.ok ? { ok: true, method: 'none', message: 'Opened folder.' } : { ok: false, method: 'none', message: r.error ?? 'Failed' };
+  }
+
+  // ---------- Version, staleness and updates ----------
+  private get root() { return this.opts.root ?? APP_ROOT; }
+  /** loadedServer = code this process started with; diskServer/diskUi = what is on disk right now. */
+  buildInfo() {
+    return { version: readVersion(this.root), loadedServer: this.loadedServerId, diskServer: this.fp.get('server'), diskUi: this.fp.get('ui') };
+  }
+  uiId(): string { return this.fp.get('ui'); }
+
+  updateUrl(): string | null { return this.getSetting('update_url') ?? this.env['ALLOAD_UPDATE_URL'] ?? (this.opts.dataDir ? DEFAULT_UPDATE_URL : null); }
+  setUpdateUrl(url: string): string | null {
+    if (!url.trim()) { this.db.prepare("DELETE FROM settings WHERE key = 'update_url'").run(); return null; }
+    const v = validateUpdateUrl(url); this.setSetting('update_url', v); return v;
+  }
+  updateState(): UpdateState {
+    return { currentVersion: readVersion(this.root), url: this.updateUrl(), lastCheckAt: this.upd.lastCheckAt, available: this.upd.available,
+      availableVersion: this.upd.version, notes: this.upd.notes, error: this.upd.error, busy: this.upd.busy, canInstall: !!this.opts.dataDir };
+  }
+  private get httpGet(): HttpGet { return this.opts.httpGet ?? defaultGet; }
+  private get publicKey() { return this.opts.updatePublicKeyPem ?? UPDATE_PUBLIC_KEY_PEM; }
+
+  async checkUpdate(): Promise<UpdateState> {
+    const url = this.updateUrl();
+    if (!url) { this.upd.error = 'No update address is set. Add one in Settings.'; return this.updateState(); }
+    if (this.upd.busy) return this.updateState();
+    this.upd.busy = true;
+    try {
+      const r = await checkForUpdate(url, this.httpGet, readVersion(this.root), this.publicKey);
+      Object.assign(this.upd, { lastCheckAt: now(), available: r.available, version: r.available ? r.version : null, notes: r.available ? r.notes : null, error: null });
+    } catch (e) {
+      this.upd.lastCheckAt = now(); this.upd.error = `Could not check for updates: ${(e as Error).message}`; // keep the app running as-is
+      log.warn('update check failed', { error: (e as Error).message });
+    } finally { this.upd.busy = false; }
+    return this.updateState();
+  }
+
+  /** Download + verify + install the newest signed update. Caller restarts the server afterwards. */
+  async installUpdate(): Promise<{ ok: boolean; changed: number; message: string }> {
+    const url = this.updateUrl();
+    if (!url) return { ok: false, changed: 0, message: 'No update address is set.' };
+    if (!this.opts.dataDir) return { ok: false, changed: 0, message: 'Updating is not available in this configuration.' };
+    if (this.upd.busy) return { ok: false, changed: 0, message: 'An update operation is already running.' };
+    this.upd.busy = true;
+    try {
+      const current = readVersion(this.root);
+      const manifest = await fetchManifest(url, this.httpGet, this.publicKey);
+      if (!isNewer(manifest.version, current)) { this.upd.available = false; return { ok: true, changed: 0, message: 'You already have the newest version.' }; }
+      const changed = await applyUpdate(manifest, url, this.httpGet, this.root, this.opts.dataDir, current);
+      this.upd.available = false; this.upd.version = null; this.upd.error = null;
+      this.fp.invalidate();
+      log.info('update installed', { from: current, to: manifest.version, files: changed });
+      return { ok: true, changed, message: `Updated ${current} → ${manifest.version} (${changed} file(s)). Restart to use it.` };
+    } catch (e) {
+      this.upd.error = (e as Error).message;
+      return { ok: false, changed: 0, message: (e as Error).message };
+    } finally { this.upd.busy = false; }
+  }
+
+  // ---------- Editing ----------
+  updateGame(id: number, patch: Parameters<Library['updateMeta']>[1]): void { this.library.updateMeta(id, patch); }
+
+  /** Add or change a store association (e.g. "I also own this on GOG", or set the exe of a manual game). */
+  setOwnership(gameId: number, platform: PlatformId, input: { externalId?: string | null; executable?: string | null; installPath?: string | null }): void {
+    if (!this.library.getGame(gameId)) throw new Error('Game not found.');
+    if (input.executable) { const e = validateExecutable(input.executable); if (e) throw new Error(e); }
+    if (input.installPath) { const e = validateDirectory(input.installPath); if (e) throw new Error(e); }
+    if (input.externalId && !/^[A-Za-z0-9_.-]{1,128}$/.test(input.externalId)) throw new Error('Store id may only contain letters, digits, dot, dash and underscore.');
+    const existing = this.library.getGame(gameId)!.ownerships.find(o => o.platform === platform);
+    const exeRow = existing ? (this.db.prepare('SELECT executable FROM ownerships WHERE id = ?').get(existing.id) as { executable: string | null }).executable : null;
+    const exe = input.executable ?? exeRow;
+    const path = input.installPath ?? existing?.installPath ?? null;
+    this.library.upsertOwnership(gameId, {
+      platform, externalId: input.externalId ?? existing?.externalId ?? null, executable: exe, installPath: path,
+      installed: !!(existing?.installed || exe || path), installSizeBytes: existing?.installSizeBytes ?? null,
+      updateStatus: existing?.updateStatus,
+    }, existing?.origin === 'demo' ? 'user' : (existing?.origin ?? 'user'));
+    this.verifyPaths();
+  }
+
+  removeOwnership(gameId: number, platform: PlatformId): void { this.library.removeOwnership(gameId, platform); }
+
+  async openLauncher(platform: PlatformId): Promise<LaunchResult> {
+    const a = getAdapter(platform);
+    if (platform === 'manual') return { ok: false, method: 'none', message: 'Manual games have no launcher.' };
+    const probe = a.detectLauncher(this.opts.adapterOptions);
+    if (!probe.path) return { ok: false, method: 'none', message: probe.installed === null ? 'Alload cannot locate this launcher on this OS.' : 'Launcher not found at its default location.' };
+    return executePlan({ kind: 'launcher-only', reason: 'Opened the launcher itself.' }, probe.path, this.runner);
+  }
+
+  /** User-triggered: measure a recorded install folder and store the size. Bounded; returns null if too large to measure. */
+  async measureInstall(gameId: number, platform: PlatformId): Promise<number | null> {
+    const o = this.library.getGame(gameId)?.ownerships.find(x => x.platform === platform);
+    if (!o?.installPath) throw new Error('No install folder recorded for that store.');
+    if (validateDirectory(o.installPath)) throw new Error('The install folder is missing.');
+    const bytes = await this.measureDir(o.installPath);
+    if (bytes !== null) this.library.setMeasuredSize(gameId, platform, bytes);
+    return bytes;
+  }
+
+  /** Portable export of everything the user created. No secrets exist in the DB, so none are exported. */
+  exportLibrary() {
+    return { app: 'alload', version: 1, exportedAt: now(), games: this.library.listGames().filter(g => g.origin !== 'demo').map(g => ({
+      title: g.title, developer: g.developer, publisher: g.publisher, releaseDate: g.releaseDate, genres: g.genres, description: g.description,
+      favorite: g.favorite, userRating: g.userRating, notes: g.notes, completion: g.completion, playtimeSeconds: g.playtimeSeconds,
+      stores: g.ownerships.map(o => ({ platform: o.platform, externalId: o.externalId, installed: o.installed, installPath: o.installPath })),
+      collections: this.library.listCollections().filter(c => g.collections.includes(c.id)).map(c => c.name) })) };
+  }
+
+  /**
+   * Merge a JSON export (from exportLibrary) into this library. Additive and conservative:
+   * existing games keep their data; ratings/notes/status/favourite are only filled when currently unset;
+   * existing store links are never modified; nothing is deleted.
+   */
+  importLibrary(data: unknown): { added: number; merged: number; skipped: number } {
+    const d = data as any;
+    if (!d || d.app !== 'alload' || d.version !== 1 || !Array.isArray(d.games)) throw new Error('This is not an Alload export file (expected app "alload", version 1).');
+    if (d.games.length > 50_000) throw new Error('Export is too large.');
+    let added = 0, merged = 0, skipped = 0;
+    const str = (v: unknown, max = 5000) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null);
+    tx(this.db, () => {
+      for (const g of d.games) {
+        const title = str(g?.title, 300);
+        if (!title) { skipped++; continue; }
+        const rel = str(g.releaseDate, 10);
+        const { id, created } = this.library.upsertGame({
+          title, developer: str(g.developer, 300), publisher: str(g.publisher, 300), releaseDate: rel && /^\d{4}(-\d{2}(-\d{2})?)?$/.test(rel) ? rel : null,
+          genres: Array.isArray(g.genres) ? g.genres.filter((x: unknown) => typeof x === 'string').slice(0, 20) : [], description: str(g.description, 5000),
+        }, 'user');
+        created ? added++ : merged++;
+        const cur = this.library.getGame(id)!;
+        const rating = typeof g.userRating === 'number' && g.userRating >= 0 && g.userRating <= 10 ? g.userRating : null;
+        const completion = ['not-started', 'playing', 'completed', 'dropped'].includes(g.completion) ? g.completion : null;
+        this.library.updateUserData(id, {
+          ...(g.favorite === true && !cur.favorite ? { favorite: true } : {}),
+          ...(cur.userRating === null && rating !== null ? { userRating: rating } : {}),
+          ...(cur.notes === null && str(g.notes) ? { notes: str(g.notes) } : {}),
+          ...(cur.completion === null && completion ? { completion } : {}),
+        });
+        if (cur.playtimeSeconds === 0 && typeof g.playtimeSeconds === 'number' && g.playtimeSeconds > 0)
+          this.library.recordPlaytime(id, null, '1970-01-01T00:00:00.000Z', g.playtimeSeconds, 'imported');
+        for (const st of Array.isArray(g.stores) ? g.stores : []) {
+          if (typeof st?.platform !== 'string' || !(st.platform in ADAPTERS) || cur.ownerships.some(o => o.platform === st.platform)) continue;
+          const ext = typeof st.externalId === 'string' && /^[A-Za-z0-9_.-]{1,128}$/.test(st.externalId) ? st.externalId : null;
+          const path = typeof st.installPath === 'string' && !validateDirectory(st.installPath) ? st.installPath : null;
+          this.library.upsertOwnership(id, { platform: st.platform as PlatformId, externalId: ext, installPath: path, installed: !!path }, 'user');
+        }
+        for (const name of Array.isArray(g.collections) ? g.collections : []) {
+          const n = str(name, 100); if (!n) continue;
+          const row = this.db.prepare('SELECT id FROM collections WHERE name = ?').get(n) as { id: number } | undefined;
+          this.library.setInCollection(row?.id ?? this.library.createCollection(n), id, true);
+        }
+      }
+    });
+    this.verifyPaths();
+    return { added, merged, skipped };
+  }
+
+  // ---------- Reviews ----------
+  private get fetchFn(): Fetch { return this.opts.fetch ?? ((u, i) => fetch(u, i)); }
+  private get env() { return this.opts.env ?? process.env; }
+  static readonly REVIEW_TTL_MS = 24 * 3600_000;
+
+  /** Refresh review scores for one game from every connected source. Cached for 24h unless forced. */
+  async refreshReviews(gameId: number, force = false): Promise<{ updated: string[]; messages: string[] }> {
+    const game = this.library.getGame(gameId);
+    if (!game) throw new Error('Game not found.');
+    if (game.origin === 'demo') return { updated: [], messages: ['Demo entry: no real review lookup.'] };
+    const updated: string[] = [], messages: string[] = [];
+    const steam = game.ownerships.find(o => o.platform === 'steam' && o.externalId);
+    if (!steam) messages.push('Steam reviews: this game has no known Steam app id.');
+    else {
+      const cached = game.reviews.find(r => r.source === 'steam');
+      if (!force && cached && Date.now() - new Date(cached.fetchedAt).getTime() < AppService.REVIEW_TTL_MS) messages.push('Steam reviews: cached (less than 24h old).');
+      else {
+        const r = await fetchSteamReviews(steam.externalId!, this.fetchFn);
+        if (r.ok) { this.library.upsertReview(gameId, r.score); updated.push('steam'); }
+        else messages.push(`Steam reviews: ${r.message}`); // existing cached score, if any, is kept
+      }
+    }
+    messages.push('OpenCritic, IGDB: not configured. Metacritic: no public API.');
+    return { updated, messages };
+  }
+
+  // ---------- Steam owned-library import (official Web API) ----------
+  async importSteamOwned(): Promise<{ ok: boolean; added: number; linked: number; message: string }> {
+    const steamId = this.getSetting('steam_id') ?? '';
+    const r = await fetchOwnedGames(this.env['ALLOAD_STEAM_API_KEY'] ?? '', steamId, this.fetchFn);
+    const started = now();
+    if (!r.ok) {
+      this.db.prepare('INSERT INTO sync_history(platform,started_at,finished_at,status,games_found,message) VALUES (?,?,?,?,?,?)').run('steam', started, now(), 'error', 0, r.message);
+      return { ok: false, added: 0, linked: 0, message: r.message };
+    }
+    const { added, linked } = this.library.applyOwned('steam', r.games.map(g => ({
+      externalId: g.appId, title: g.title, storeUrl: `https://store.steampowered.com/app/${g.appId}`, playtimeSeconds: g.playtimeSeconds, lastPlayedAt: g.lastPlayedAt })));
+    this.fillArtwork();
+    const message = `Imported ${r.games.length} owned game(s): ${added} new, ${linked} already in your library.`;
+    this.db.prepare('INSERT INTO sync_history(platform,started_at,finished_at,status,games_found,message) VALUES (?,?,?,?,?,?)').run('steam', started, now(), 'ok', r.games.length, message);
+    return { ok: true, added, linked, message };
+  }
+
+  // ---------- Backup ----------
+  backup(destFile: string): void { backupDatabase(this.db, destFile); }
+
+  /** Disk-usage helper for the user-triggered "measure folder" action. Bounded to avoid hanging. */
+  async measureDir(path: string, limit = 200_000): Promise<number | null> {
+    let total = 0, seen = 0;
+    const stack = [path];
+    while (stack.length) {
+      const d = stack.pop()!;
+      let entries: string[];
+      try { entries = readdirSync(d); } catch { continue; }
+      for (const e of entries) {
+        if (++seen > limit) return null;
+        if (seen % 2000 === 0) await new Promise(r => setImmediate(r)); // yield so the UI/API stays responsive
+        const p = join(d, e);
+        try { const st = lstatSync(p); if (st.isSymbolicLink()) continue; if (st.isDirectory()) stack.push(p); else total += st.size; } catch { /* skip */ }
+      }
+    }
+    return total;
+  }
+}
