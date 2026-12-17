@@ -31,7 +31,8 @@ function walk(dir: string): string[] {
 
 export function collectReleaseFiles(root: string): string[] {
   const all = ['package.json', ...walk(join(root, 'src/core')).concat(walk(join(root, 'src/server')), walk(join(root, 'dist/ui'))).map(f => relative(root, f).replaceAll('\\', '/'))];
-  return all.filter(p => UPDATE_PATH_RE.test(p)).sort();
+  // Source maps are build leftovers (and ignored by git), so they never go into a release.
+  return all.filter(p => UPDATE_PATH_RE.test(p) && !p.endsWith('.map')).sort();
 }
 
 /** Writes <out>/manifest.json and <out>/files/<path> for every update file. Host the out folder over HTTPS. */

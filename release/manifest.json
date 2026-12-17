@@ -8,11 +8,6 @@
       "size": 255643
     },
     {
-      "path": "dist/ui/app.js.map",
-      "sha256": "185d1e89a3d3bf6ec207649e15b45c5d55bcd1e8f2036051d41df32bd887d748",
-      "size": 1046122
-    },
-    {
       "path": "dist/ui/favicon.png",
       "sha256": "d6fd68e7152fe433fc9cfe39530f1a5bf2f8f7fbe50ad8e1f99e4e48f35c623b",
       "size": 1653
@@ -139,8 +134,8 @@
     },
     {
       "path": "src/core/services/release.ts",
-      "sha256": "03057b7b8b06d749f7bad4e968afe071e5789d5fcb049ca385a70de9b7cc3f63",
-      "size": 3073
+      "sha256": "dfbb015ad2e678037539304f1284198a6380b8d5aca9ed7f4083d5466140867d",
+      "size": 3188
     },
     {
       "path": "src/core/services/steamcache.ts",
@@ -183,5 +178,5 @@
       "size": 2804
     }
   ],
-  "signature": "I7qxUJK1igo4I6jH6DOrMzXzoA14nLE6ONtnEyfiA2Ly431FTtsPRw8UQdi7HkWP6ltlwknEedW4p1MkXSP7CQ=="
+  "signature": "8WEIUxp4AAdek8DvONaY6O30Grn31KmMdw/3Sw8rQc/Q6lX6bcoPBqJrFUdJ4MGnhCJRqwEbRUenYU/BUgkwAg=="
 }
