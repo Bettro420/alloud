@@ -41,6 +41,12 @@ jobs:
           Write-Host "Bundled Node $v ($have)"
 
       - name: Build and publish the installer
-        run: npx electron-builder --win nsis --publish always
+        shell: bash
+        run: |
+          set -o pipefail
+          npx electron-builder --win nsis --publish always 2>&1 | tee eb.txt || {
+            grep -v '^\s*$' eb.txt | tail -40 | sed 's/^/::error::/'
+            exit 1
+          }
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
