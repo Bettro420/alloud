@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, fmtAgo, fmtBytes, PLATFORM_COLORS } from '../api';
+import { CheckForGames } from '../sync';
 import { Confirm, Empty, ErrorBox, GameCard, GameRow, Icon, PlatformChip, Skeletons, useAsync, useToast } from '../components';
 
 /* ---------------- Discover ---------------- */
@@ -56,6 +57,7 @@ export function DownloadsPage({ open }: { open: (id: number) => void }) {
     <div className="page">
       <h1>Game updates</h1>
       <p className="sub">One place to see which games need updates and jump to the launcher that installs them. Launchers do the downloading.</p>
+      <div className="toolbar"><CheckForGames onDone={() => { updates.reload(); jobs.reload(); }} /></div>
       <div className="notice">Alload cannot see download progress or speed inside other launchers, and will never report an update as finished unless <i>you</i> confirm it. Requests show as <b>requested</b> until then.</div>
       {storage.data && <div className="stats"><div className="stat"><span className="muted">Free disk space (Alload data drive)</span><b>{fmtBytes(storage.data.freeBytes)}</b>{storage.data.lowSpace && <span className="chip tag-bad">Low space</span>}</div></div>}
 

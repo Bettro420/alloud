@@ -276,3 +276,9 @@ textarea.input { width: 100%; resize: vertical; font: inherit; }
 @media (max-width: 700px) { .spark-compose { grid-template-columns: 1fr; } }
 .form label.check { font-family: var(--font); }
 input[type=checkbox] { accent-color: var(--text); }
+.swatch { display: inline-block; width: 10px; height: 10px; margin-right: 10px; vertical-align: middle; }
+.pick-list { max-height: 260px; overflow: auto; border: 1px solid var(--line); padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+.pick-row { display: flex !important; flex-direction: row !important; gap: 10px; align-items: center; padding: 6px 8px; text-transform: none !important; letter-spacing: 0 !important; font-size: 14px !important; color: var(--text) !important; cursor: pointer; }
+.pick-row.on { background: var(--panel2); }
+.pick-row .small { margin-left: auto; }
+.tpl .section-head h2 { display: flex; align-items: center; }

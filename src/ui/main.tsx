@@ -10,6 +10,7 @@ import { StreamsPage, WatchPage } from './pages/streams';
 import { DownloadManagerPage } from './pages/dm';
 import { SparkAgent, SparkPage } from './pages/spark';
 import { AccountPage } from './pages/account';
+import { StoreAccountsPage, TemplatesPage } from './pages/templates';
 import { DiscoverPage, DownloadsPage, PlatformsPage, ReviewsPage, SettingsPage, StoragePage } from './pages/misc';
 
 // Main tabs, then the pages that belong to Games, then Settings.
@@ -18,7 +19,7 @@ const NAV: [string, string, string][] = [
 ];
 const GAMES_NAV: [string, string, string][] = [
   ['/discover', 'Discover', 'discover'], ['/downloads', 'Game updates', 'refresh'], ['/reviews', 'Reviews', 'star'],
-  ['/storage', 'Storage', 'storage'], ['/platforms', 'Connected platforms', 'plug'],
+  ['/storage', 'Storage', 'storage'], ['/templates', 'Install templates', 'download'], ['/store-accounts', 'Store accounts', 'user'], ['/platforms', 'Connected platforms', 'plug'],
 ];
 
 function useRoute(): [string, (to: string) => void] {
@@ -47,6 +48,8 @@ function App() {
   }, []);
 
   const gameMatch = route.match(/^\/game\/(\d+)$/);
+  // The Games sub-menu is shown only while you are somewhere in Games.
+  const inGames = route === '/library' || gameMatch !== null || GAMES_NAV.some(([p]) => p === route);
   let page;
   if (gameMatch) page = <GameDetailPage id={Number(gameMatch[1])} back={() => history.length > 1 ? history.back() : go('/library')} />;
   else if (route === '/library') page = <LibraryPage search={search} open={open} />;
@@ -55,6 +58,8 @@ function App() {
   else if (route === '/dm') page = <DownloadManagerPage />;
   else if (route === '/spark') page = <SparkPage />;
   else if (route === '/account') page = <AccountPage />;
+  else if (route === '/templates') page = <TemplatesPage />;
+  else if (route === '/store-accounts') page = <StoreAccountsPage />;
   else if (route === '/discover') page = <DiscoverPage open={open} />;
   else if (route === '/downloads') page = <DownloadsPage open={open} />;
   else if (route === '/reviews') page = <ReviewsPage open={open} />;
@@ -69,12 +74,12 @@ function App() {
         <div className="brand"><img className="logo-full" src="/logo-full.png" alt="Alload" /><img className="logo-mark" src="/logo-mark.png" alt="Alload" /><div className="brand-tag">All in one</div><div className="hazard" aria-hidden="true" /></div>
         <nav className="nav" aria-label="Main">
           {NAV.map(([path, label, icon]) => {
-            const active = path === '/' ? route === '/' : route === path || (path === '/library' && gameMatch !== null) || (path === '/streams' && route.startsWith('/watch/'));
+            const active = path === '/' ? route === '/' : route === path || (path === '/library' && inGames) || (path === '/streams' && route.startsWith('/watch/'));
             return <a key={path} href={`#${path}`} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>
               <Icon n={icon} /><span className="label">{label}</span></a>;
           })}
-          <div className="nav-group" aria-hidden="true">Games</div>
-          {GAMES_NAV.map(([path, label, icon]) => {
+          {inGames && <div className="nav-group" aria-hidden="true">Games</div>}
+          {inGames && GAMES_NAV.map(([path, label, icon]) => {
             const active = route === path;
             return <a key={path} href={`#${path}`} className={`nav-sub${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
               <Icon n={icon} size={16} /><span className="label">{label}</span>

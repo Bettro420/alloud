@@ -179,4 +179,29 @@ CREATE TABLE downloads (
 );
 `,
   },
+  {
+    version: 4,
+    name: 'store-accounts-install-templates',
+    sql: `
+CREATE TABLE store_accounts (
+  id INTEGER PRIMARY KEY,
+  platform TEXT NOT NULL,
+  account_id TEXT NOT NULL,
+  name TEXT NOT NULL,
+  source TEXT NOT NULL CHECK (source IN ('detected','user')),
+  added_at TEXT NOT NULL,
+  UNIQUE (platform, account_id)
+);
+CREATE TABLE install_templates (
+  id INTEGER PRIMARY KEY,
+  name TEXT NOT NULL UNIQUE,
+  platform TEXT NOT NULL,
+  account_id INTEGER REFERENCES store_accounts(id) ON DELETE SET NULL,
+  drive TEXT,
+  game_ids TEXT NOT NULL DEFAULT '[]',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+`,
+  },
 ];

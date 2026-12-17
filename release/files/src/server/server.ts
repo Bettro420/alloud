@@ -183,10 +183,35 @@ export function createAppServer(opts: ServerOptions): { server: Server; token: s
         app.downloads.remove(did, del); return send(res, 200, { ok: true });
       }
     }
+    if (p[0] === 'store-accounts') {
+      const bad = (e: unknown) => new HttpError(400, (e as Error).message);
+      if (p.length === 1 && m === 'GET') return send(res, 200, app.listStoreAccounts());
+      if (p.length === 1 && m === 'POST') { const b = await readJson(req); try { return send(res, 201, { id: app.addStoreAccount(String(b.platform ?? ''), String(b.name ?? ''), String(b.login ?? '')) }); } catch (e) { throw bad(e); } }
+      if (p.length === 2 && m === 'DELETE') { try { app.removeStoreAccount(int(p[1], 'account id')); } catch (e) { throw bad(e); } return send(res, 200, { ok: true }); }
+    }
+    if (p[0] === 'drives' && m === 'GET') return send(res, 200, app.drives());
+    if (p[0] === 'templates') {
+      const bad = (e: unknown) => new HttpError(400, (e as Error).message);
+      if (p.length === 1 && m === 'GET') return send(res, 200, app.listTemplates());
+      if (p.length === 1 && m === 'POST') { const b = await readJson(req); try { return send(res, 201, { id: app.saveTemplate(b) }); } catch (e) { throw bad(e); } }
+      const tid = int(p[1], 'template id');
+      if (p.length === 2 && m === 'PUT') { const b = await readJson(req); try { return send(res, 200, { id: app.saveTemplate({ ...b, id: tid }) }); } catch (e) { throw bad(e); } }
+      if (p.length === 2 && m === 'DELETE') { app.deleteTemplate(tid); return send(res, 200, { ok: true }); }
+      if (p[2] === 'plan' && m === 'GET') { try { return send(res, 200, app.templatePlan(tid)); } catch (e) { throw new HttpError(404, (e as Error).message); } }
+      if (p[2] === 'install' && m === 'POST') {
+        const b = await readJson(req);
+        const plan = app.templatePlan(tid);
+        const g = plan.games.find(x => x.gameId === Number(b.gameId));
+        if (!g) throw new HttpError(400, 'That game is not in this template.');
+        try { const job = app.requestJob(g.gameId, plan.template.platform as any, 'install'); return send(res, 201, await app.startJob(job.id)); }
+        catch (e) { throw new HttpError(409, (e as Error).message); }
+      }
+    }
     if (p[0] === 'steam-account') {
       if (m === 'GET') return send(res, 200, app.steamAccountInfo());
       if (m === 'PUT') { const b = await readJson(req); try { app.setSteamAccountMode(String(b.mode ?? '')); } catch (e) { throw new HttpError(400, (e as Error).message); } return send(res, 200, app.steamAccountInfo()); }
     }
+    if (p[0] === 'platforms' && p[1] === 'sync-all' && m === 'POST') return send(res, 200, await app.syncAll());
     if (p[0] === 'platforms') {
       if (p.length === 1 && m === 'GET') return send(res, 200, app.listPlatforms());
       if (p[2] === 'open' && m === 'POST') return send(res, 200, await app.openLauncher(platformId(p[1])));

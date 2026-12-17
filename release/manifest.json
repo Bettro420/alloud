@@ -1,11 +1,11 @@
 {
-  "version": "0.4.1",
-  "notes": "Account: username and e-mail confirmation update live",
+  "version": "0.5.0",
+  "notes": "Store accounts, install templates, drive choice, one Check for games button",
   "files": [
     {
       "path": "dist/ui/app.js",
-      "sha256": "179128dad75257dbeec69885f692ccfe85f9878639ba72fe71a0ade266653d5e",
-      "size": 942399
+      "sha256": "f6bb7b3a3d996663a84564606bb1fef0064c9e9dd2eb7887d02251f700438861",
+      "size": 953699
     },
     {
       "path": "dist/ui/favicon.png",
@@ -34,12 +34,12 @@
     },
     {
       "path": "dist/ui/styles.css",
-      "sha256": "43e6fd329762763f048cf0a65ff7189187a645154669dcea345fc26f9ceb99bf",
-      "size": 24760
+      "sha256": "817ac38e42da22bba86f54d0fb6e56b1686123392459894ec9b8b092882c3748",
+      "size": 25417
     },
     {
       "path": "package.json",
-      "sha256": "053247d92c951d0019f40fb792c874d37325e64226d7ad6368287035ef2d4534",
+      "sha256": "91dcfc5af006dcfcf630a93ee912f5d290296cd41c3c16284d52cd442457244a",
       "size": 2213
     },
     {
@@ -54,8 +54,8 @@
     },
     {
       "path": "src/core/database/migrations.ts",
-      "sha256": "822a0ad6188ae1aea043e1406afc8d48b68caca938fc5cb287a3449878877a36",
-      "size": 6068
+      "sha256": "b4ae1b04c93facec1dce11d4474a4a89742a9aa7b143a391da53b9341e6bab51",
+      "size": 6704
     },
     {
       "path": "src/core/downloads/manager.ts",
@@ -114,8 +114,8 @@
     },
     {
       "path": "src/core/services/app.ts",
-      "sha256": "52d3917538fd7f3312b89846c58c2bb70fe7e6efc69ccb5189745cb2ea91656c",
-      "size": 43301
+      "sha256": "94e52e12f41ba7fc4d4bb6dad6554f0f8a428dcd29163599b960dbbb7871e3f2",
+      "size": 52251
     },
     {
       "path": "src/core/services/appinfo.ts",
@@ -131,6 +131,11 @@
       "path": "src/core/services/demo.ts",
       "sha256": "5df49e5f7c681cd1564e833657acc6d8fc73c68eacb2ac500ca6f9ac8d6e74a5",
       "size": 4265
+    },
+    {
+      "path": "src/core/services/drives.ts",
+      "sha256": "3abe1995a7c8a41cb156cc641c190a9d26768a42e8c65b532c83749cf82a67aa",
+      "size": 1742
     },
     {
       "path": "src/core/services/log.ts",
@@ -194,8 +199,8 @@
     },
     {
       "path": "src/server/server.ts",
-      "sha256": "31047d50482a6dee53725afef675ce02ef50a2da12136c0982351e9d893d8b87",
-      "size": 18767
+      "sha256": "32a80cde9bf14162a5ab2f3a7218bd481ae41184f0ab270e6597852d98d6d447",
+      "size": 20940
     },
     {
       "path": "src/server/window.ts",
@@ -203,5 +208,5 @@
       "size": 2804
     }
   ],
-  "signature": "ETWzH8+LfhSSC8mp1EdHy0PyFDLRggSrXDhWf+AcwTacpbpJGg5Cp73XsEvwZOn57J0mNEWJJui6TLD04rgHBg=="
+  "signature": "tmCe2cIrmAxasy11orSyoI9+0a+nM4DBHG6NRn7dPLkxoGdk41ALEV4QnX9rCpz/1kAtlSqVAUFalDmfzmgrAA=="
 }

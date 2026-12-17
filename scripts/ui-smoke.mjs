@@ -41,7 +41,7 @@ async function themeViolations() {
   });
 }
 for (const [path, name, expect] of [
-  ['/', 'home', 'Continue playing'], ['/library', 'library', 'My Library'], ['/discover', 'discover', 'External game catalog'],
+  ['/', 'home', 'Continue playing'], ['/library', 'library', 'Games'], ['/discover', 'discover', 'External game catalog'],
   ['/downloads', 'downloads', 'Updates reported'], ['/reviews', 'reviews', 'Review sources'], ['/storage', 'storage', 'Installed games'],
   ['/platforms', 'platforms', 'What Alload can really do'], ['/settings', 'settings', 'Demo mode'],
 ]) {

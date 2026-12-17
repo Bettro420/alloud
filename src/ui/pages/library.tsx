@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
+import { CheckForGames } from '../sync';
 import { Confirm, Empty, ErrorBox, GameCard, GameRow, Icon, Modal, Skeletons, useAsync, useToast, PlatformChip } from '../components';
 
 export function AddGameModal({ onClose, onDone }: { onClose: () => void; onDone: () => void }) {
@@ -51,7 +52,7 @@ export function LibraryPage({ search, open }: { search: string; open: (id: numbe
 
   return (
     <div className="page">
-      <h1>My Library</h1>
+      <h1>Games</h1>
       <p className="sub">{games.data ? `${games.data.length} game${games.data.length === 1 ? '' : 's'}` : ' '}{filtered ? ' match your filters' : ''}</p>
       <div className="toolbar">
         <select aria-label="Platform" value={platform} onChange={e => setPlatform(e.target.value)}><option value="">All stores</option>
@@ -70,6 +71,7 @@ export function LibraryPage({ search, open }: { search: string; open: (id: numbe
           <button className={view === 'grid' ? 'on' : ''} onClick={() => setViewP('grid')} aria-label="Grid view"><Icon n="grid" size={16} /></button>
           <button className={view === 'list' ? 'on' : ''} onClick={() => setViewP('list')} aria-label="List view"><Icon n="list" size={16} /></button>
         </div>
+        <CheckForGames onDone={games.reload} />
         <button className="btn primary" onClick={() => setAdding(true)}><Icon n="plus" size={16} />Add game</button>
       </div>
 

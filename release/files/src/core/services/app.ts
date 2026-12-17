@@ -10,7 +10,9 @@ import { fetchSteamReviews, type Fetch } from '../reviews/steam.ts';
 import { fetchOwnedGames } from '../integrations/steam-web.ts';
 import { steamArt, loadEpicCatalog } from './artwork.ts';
 import { catalogFile } from '../integrations/epic.ts';
-import { steamAccounts, type SteamAccount } from '../integrations/steam.ts';
+import { steamAccounts, steamLibraryDirs, type SteamAccount } from '../integrations/steam.ts';
+import { driveOf, listDrives, type Drive } from './drives.ts';
+import { PLATFORM_NAMES } from '../integrations/registry-names.ts';
 import { normalizeTitle } from '../database/library.ts';
 /** Official update channel: signed releases in the public GitHub repository. */
 export const DEFAULT_UPDATE_URL = 'https://raw.githubusercontent.com/Bettro420/alloud/main/release';
@@ -161,6 +163,105 @@ export class AppService {
     return r.ok ? { ok: true, method: 'none', message: 'Opened folder.' } : { ok: false, method: 'none', message: r.error ?? 'Failed' };
   }
 
+  // ---------- Store accounts (no passwords, ever) ----------
+  /** Accounts per store. Steam accounts are found on this PC; others are added by the user (name + optional login hint). */
+  listStoreAccounts(): { id: number; platform: string; platformName: string; accountId: string; name: string; source: 'detected' | 'user'; signedIn: boolean }[] {
+    const cur = steamAccounts(this.opts.adapterOptions);
+    const up = this.db.prepare("INSERT INTO store_accounts(platform, account_id, name, source, added_at) VALUES ('steam',?,?,'detected',?) ON CONFLICT(platform, account_id) DO UPDATE SET name = excluded.name");
+    for (const a of cur) up.run(a.id, a.name, now());
+    const signed = cur.find(a => a.mostRecent)?.id;
+    return (this.db.prepare('SELECT id, platform, account_id AS accountId, name, source FROM store_accounts ORDER BY platform, name COLLATE NOCASE').all() as any[])
+      .map(r => ({ ...r, platformName: PLATFORM_NAMES[r.platform as PlatformId] ?? r.platform, signedIn: r.platform === 'steam' && r.accountId === signed }));
+  }
+  addStoreAccount(platform: string, name: string, login: string): number {
+    if (!(platform in PLATFORM_NAMES) || platform === 'manual') throw new Error('Choose a store.');
+    const n = name.trim(), l = login.trim();
+    if (!n || n.length > 64) throw new Error('Give the account a name (up to 64 characters).');
+    if (l.length > 120) throw new Error('The login hint is too long.');
+    if (/password|heslo/i.test(n + l)) throw new Error('Do not enter passwords here. Alload never stores passwords.');
+    try { return Number(this.db.prepare("INSERT INTO store_accounts(platform, account_id, name, source, added_at) VALUES (?,?,?,'user',?)").run(platform, l || n, n, now()).lastInsertRowid); }
+    catch (e) { if (/UNIQUE/.test((e as Error).message)) throw new Error('That account is already in the list.'); throw e; }
+  }
+  removeStoreAccount(id: number): void {
+    const r = this.db.prepare('SELECT source FROM store_accounts WHERE id = ?').get(id) as { source: string } | undefined;
+    if (!r) throw new Error('Account not found.');
+    if (r.source === 'detected') throw new Error('This Steam account was found on this PC and comes back on the next check. Remove it in Steam instead.');
+    this.db.prepare('DELETE FROM store_accounts WHERE id = ?').run(id);
+  }
+
+  // ---------- Drives ----------
+  drives(): (Drive & { steamLibrary: string | null })[] {
+    const ds = listDrives();
+    const libs = steamLibraryDirs(this.opts.adapterOptions).map(d => d.replace(/[\\/]steamapps$/i, ''));
+    return ds.map(d => ({ ...d, steamLibrary: libs.find(l => driveOf(l, ds) === d.id) ?? null }));
+  }
+
+  // ---------- Install templates ----------
+  private tplRow(r: any) { return { id: r.id, name: r.name, platform: r.platform, accountId: r.account_id, drive: r.drive, gameIds: JSON.parse(r.game_ids) as number[], createdAt: r.created_at, updatedAt: r.updated_at }; }
+  listTemplates() { return (this.db.prepare('SELECT * FROM install_templates ORDER BY name COLLATE NOCASE').all() as any[]).map(r => this.tplRow(r)); }
+  saveTemplate(t: { id?: number; name: string; platform: string; accountId?: number | null; drive?: string | null; gameIds: number[] }): number {
+    const name = String(t.name ?? '').trim();
+    if (!name || name.length > 60) throw new Error('Give the template a name (up to 60 characters).');
+    if (!(t.platform in PLATFORM_NAMES) || t.platform === 'manual') throw new Error('Choose a store.');
+    if (t.accountId != null) {
+      const a = this.db.prepare('SELECT platform FROM store_accounts WHERE id = ?').get(t.accountId) as { platform: string } | undefined;
+      if (!a || a.platform !== t.platform) throw new Error('That account does not belong to this store.');
+    }
+    const drive = t.drive ? String(t.drive) : null;
+    if (drive && !/^([A-Z]:|\/[^\0]*)$/.test(drive)) throw new Error('Unknown drive.');
+    const ids = [...new Set((t.gameIds ?? []).map(Number).filter(n => Number.isInteger(n) && n > 0))];
+    for (const id of ids) {
+      const g = this.library.getGame(id);
+      if (!g || !g.ownerships.some(o => o.platform === t.platform)) throw new Error(`Game ${g?.title ?? id} is not in your ${PLATFORM_NAMES[t.platform as PlatformId]} library.`);
+    }
+    try {
+      if (t.id) {
+        if (this.db.prepare('UPDATE install_templates SET name=?, platform=?, account_id=?, drive=?, game_ids=?, updated_at=? WHERE id=?').run(name, t.platform, t.accountId ?? null, drive, JSON.stringify(ids), now(), t.id).changes === 0) throw new Error('Template not found.');
+        return t.id;
+      }
+      return Number(this.db.prepare('INSERT INTO install_templates(name, platform, account_id, drive, game_ids, created_at, updated_at) VALUES (?,?,?,?,?,?,?)').run(name, t.platform, t.accountId ?? null, drive, JSON.stringify(ids), now(), now()).lastInsertRowid);
+    } catch (e) { if (/UNIQUE/.test((e as Error).message)) throw new Error('A template with that name already exists.'); throw e; }
+  }
+  deleteTemplate(id: number): void { this.db.prepare('DELETE FROM install_templates WHERE id = ?').run(id); }
+
+  /** What applying a template on THIS PC would do: which games are already here, which can be installed, and warnings. */
+  templatePlan(id: number) {
+    const r = this.db.prepare('SELECT * FROM install_templates WHERE id = ?').get(id);
+    if (!r) throw new Error('Template not found.');
+    const t = this.tplRow(r);
+    const adapter = getAdapter(t.platform as PlatformId);
+    const drives = this.drives();
+    const drive = t.drive ? drives.find(d => d.id === t.drive) ?? null : null;
+    const warnings: string[] = [];
+    const acc = t.accountId ? this.db.prepare('SELECT * FROM store_accounts WHERE id = ?').get(t.accountId) as any : null;
+    if (t.platform === 'steam' && acc) {
+      const signed = steamAccounts(this.opts.adapterOptions).find(a => a.mostRecent);
+      if (signed && signed.id !== acc.account_id) warnings.push(`Steam is signed in as ${signed.name}, but this template is for ${acc.name}. Switch accounts in Steam first, or the games install under the wrong account.`);
+    } else if (acc) warnings.push(`Make sure ${PLATFORM_NAMES[t.platform as PlatformId]} is signed in as ${acc.name}. Alload cannot check this for this store.`);
+    if (t.drive && !drive) warnings.push(`Drive ${t.drive} is not on this PC. Pick another drive or let the launcher choose.`);
+    let driveHint: string | null = null;
+    if (drive) {
+      if (t.platform === 'steam') driveHint = drive.steamLibrary
+        ? `In the Steam install window, choose the library on ${drive.id} (${drive.steamLibrary}).`
+        : `There is no Steam library on ${drive.id} yet. Create one in Steam → Settings → Storage → Add drive, then choose it in the install window.`;
+      else driveHint = `When ${PLATFORM_NAMES[t.platform as PlatformId]} asks where to install, choose drive ${drive.id}.`;
+    }
+    const games = t.gameIds.map(gid => {
+      const g = this.library.getGame(gid);
+      if (!g) return null;
+      const o = g.ownerships.find(x => x.platform === t.platform);
+      const installedHere = !!o?.installed && (!!o.installPath ? existsSync(o.installPath) : true);
+      const on = o?.installPath ? driveOf(o.installPath, drives) : null;
+      const canInstall = !installedHere && !!o && adapter.capabilities.install && adapter.installPlan(o).kind === 'uri';
+      return { gameId: gid, title: g.title, installed: installedHere, drive: on, canInstall, sizeBytes: o?.installSizeBytes ?? null };
+    }).filter(Boolean) as { gameId: number; title: string; installed: boolean; drive: string | null; canInstall: boolean; sizeBytes: number | null }[];
+    const need = games.filter(g => !g.installed).reduce((a, g) => a + (g.sizeBytes ?? 0), 0);
+    if (drive && need > drive.freeBytes) warnings.push(`The missing games need about ${Math.ceil(need / 1024 ** 3)} GB, but ${drive.id} has ${Math.floor(drive.freeBytes / 1024 ** 3)} GB free.`);
+    const launcherOnly = !adapter.capabilities.install;
+    return { template: t, account: acc ? { id: acc.id, name: acc.name } : null, drive, driveHint, warnings, games, launcherOnly,
+      note: launcherOnly ? `Alload cannot start installs for ${PLATFORM_NAMES[t.platform as PlatformId]}. Use “Open launcher” and install the listed games there.` : null };
+  }
+
   // ---------- Home ----------
   homeSummary(): { gameSeconds: number; gameSecondsWeek: number; trackedSeconds: number; streamSeconds: number; streamSecondsWeek: number; sparks: null;
     games: number; installed: number; starred: number; updates: number; activeDownloads: number; playingNow: ReturnType<PlayTracker['running']>; trackingOk: boolean } {
@@ -269,6 +370,16 @@ export class AppService {
       set.run(art.cover, art.hero, art.developer ?? null, art.description ?? null, g.id); updated++;
     }
     return { updated, stillMissing };
+  }
+
+  /** "Check for games": scans every store that can detect installed games. */
+  async syncAll(): Promise<{ platform: string; status: string; message: string }[]> {
+    const out = [];
+    for (const id of ['steam', 'epic'] as PlatformId[]) {
+      try { const r = await this.syncPlatform(id); out.push({ platform: id, status: r.status, message: r.message }); }
+      catch (e) { out.push({ platform: id, status: 'error', message: (e as Error).message }); }
+    }
+    return out;
   }
 
   adapterOptions() { return this.opts.adapterOptions ?? {}; }

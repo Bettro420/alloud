@@ -64,6 +64,15 @@ written to the documented Windows behaviour but **have not been run on Windows b
 * **Not tested:** against a real HTTPS host (tests use a local HTTP server).
 
 
+## New in 0.5
+
+| Feature | Status |
+|---|---|
+| Store accounts: Steam accounts found on this PC, others (Epic, Riot, Battle.net, …) added by name / login hint; never passwords | Implemented, tested |
+| Install templates: store + account + games + drive; per-PC plan (installed / missing / size vs free space, wrong Steam account warning, which Steam library folder to choose); Install hands each game to Steam | Implemented, tested with sample Steam files; other stores open their launcher |
+| One "Check for games" button (Games and Game updates) scanning Steam + Epic | Implemented, tested |
+| Games sub-menu only shown inside Games | Implemented |
+
 ## New in 0.4
 
 | Feature | Status |
