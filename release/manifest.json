@@ -1,11 +1,11 @@
 {
-  "version": "0.5.0",
-  "notes": "Store accounts, install templates, drive choice, one Check for games button",
+  "version": "0.5.1",
+  "notes": "Games menu sits under Games",
   "files": [
     {
       "path": "dist/ui/app.js",
-      "sha256": "f6bb7b3a3d996663a84564606bb1fef0064c9e9dd2eb7887d02251f700438861",
-      "size": 953699
+      "sha256": "aed4f25fcc1cf11a86783c2c90f7994a635a8ddf890633208d0f944101544b66",
+      "size": 953728
     },
     {
       "path": "dist/ui/favicon.png",
@@ -34,12 +34,12 @@
     },
     {
       "path": "dist/ui/styles.css",
-      "sha256": "817ac38e42da22bba86f54d0fb6e56b1686123392459894ec9b8b092882c3748",
-      "size": 25417
+      "sha256": "34f6cf8d6a6c6c6589cd621efc1ab65399fd02cd6f03cc32d1d44157a38dcec3",
+      "size": 25793
     },
     {
       "path": "package.json",
-      "sha256": "91dcfc5af006dcfcf630a93ee912f5d290296cd41c3c16284d52cd442457244a",
+      "sha256": "172bdc559a0e36d0555ecb7bf603546418d31face3ce2255ba28f5da5a637065",
       "size": 2213
     },
     {
@@ -208,5 +208,5 @@
       "size": 2804
     }
   ],
-  "signature": "tmCe2cIrmAxasy11orSyoI9+0a+nM4DBHG6NRn7dPLkxoGdk41ALEV4QnX9rCpz/1kAtlSqVAUFalDmfzmgrAA=="
+  "signature": "INXlHw15uRbKqmCcVCxCWG0mv0uUxmAhudYRmRdhuX19s8veRZRjAATx3OVxwldNcIaWRKCfoJmdqgMHES4YAA=="
 }

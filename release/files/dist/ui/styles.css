@@ -282,3 +282,8 @@ input[type=checkbox] { accent-color: var(--text); }
 .pick-row.on { background: var(--panel2); }
 .pick-row .small { margin-left: auto; }
 .tpl .section-head h2 { display: flex; align-items: center; }
+
+/* Games sub-menu: indented under Games with a guide line */
+.nav-subgroup { margin: 2px 0 8px 22px; padding-left: 8px; border-left: 1px solid var(--line); }
+.nav-subgroup a.nav-sub { padding: 7px 10px; }
+@media (max-width: 900px) { .nav-subgroup { margin-left: 0; padding-left: 0; border-left: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); } }

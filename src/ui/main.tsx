@@ -1,4 +1,4 @@
-import { StrictMode, useCallback, useEffect, useRef, useState } from 'react';
+import { StrictMode, useCallback, useEffect, useRef, useState, Fragment } from 'react';
 import { createRoot } from 'react-dom/client';
 import { api } from './api';
 import { Icon, ToastProvider, useAsync } from './components';
@@ -75,15 +75,17 @@ function App() {
         <nav className="nav" aria-label="Main">
           {NAV.map(([path, label, icon]) => {
             const active = path === '/' ? route === '/' : route === path || (path === '/library' && inGames) || (path === '/streams' && route.startsWith('/watch/'));
-            return <a key={path} href={`#${path}`} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>
-              <Icon n={icon} /><span className="label">{label}</span></a>;
-          })}
-          {inGames && <div className="nav-group" aria-hidden="true">Games</div>}
-          {inGames && GAMES_NAV.map(([path, label, icon]) => {
-            const active = route === path;
-            return <a key={path} href={`#${path}`} className={`nav-sub${active ? ' active' : ''}`} aria-current={active ? 'page' : undefined}>
-              <Icon n={icon} size={16} /><span className="label">{label}</span>
-              {path === '/downloads' && badge > 0 && <span className="badge" aria-label={`${badge} updates`}>{badge}</span>}</a>;
+            return <Fragment key={path}>
+              <a href={`#${path}`} className={active ? 'active' : ''} aria-current={active ? 'page' : undefined}>
+                <Icon n={icon} /><span className="label">{label}</span></a>
+              {/* Games' own pages sit right under Games, only while you are in Games. */}
+              {path === '/library' && inGames && <div className="nav-subgroup">{GAMES_NAV.map(([sp, sl, si]) => {
+                const on = route === sp;
+                return <a key={sp} href={`#${sp}`} className={`nav-sub${on ? ' active' : ''}`} aria-current={on ? 'page' : undefined}>
+                  <Icon n={si} size={16} /><span className="label">{sl}</span>
+                  {sp === '/downloads' && badge > 0 && <span className="badge" aria-label={`${badge} updates`}>{badge}</span>}</a>;
+              })}</div>}
+            </Fragment>;
           })}
           <div className="nav-group" aria-hidden="true" />
           <a href="#/account" className={route === '/account' ? 'active' : ''} aria-current={route === '/account' ? 'page' : undefined}><Icon n="user" /><span className="label">Account</span></a>
